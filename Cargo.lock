@@ -4871,6 +4871,7 @@ dependencies = [
  "media-library-for-rust-laravel",
  "notifications-for-rust-laravel",
  "opening-hours-for-rust-laravel",
+ "options-for-rust-laravel",
  "package-toolkit-for-rust-laravel",
  "regex",
  "safe-fetch-for-rust-laravel",

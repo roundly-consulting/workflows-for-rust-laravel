@@ -43,7 +43,7 @@ Delays, timeouts, retries, escalations and schedules wake on the scheduler, so r
 ```rust
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
 use workflows_for_rust_laravel::graph::build::{Party, Trigger, When};
-use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, host};
+use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, WorkflowUser, host};
 use workflows_for_rust_laravel::{WorkflowsServiceProvider, workflows};
 
 // What a purchase request looks like to the engine.
@@ -55,6 +55,11 @@ impl WorkflowSubject for PurchaseRequest {
             .field(FieldDefinition::new("amount", FieldType::Decimal).label("Amount"))
             .field(FieldDefinition::new("approver", FieldType::Party).label("Approver"))
     }
+}
+
+// Who parties resolve to: a soft-deleted user is never one.
+impl WorkflowUser for User {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
 Application::configure().with_providers(|providers| {

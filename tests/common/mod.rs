@@ -17,7 +17,7 @@ use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
 use workflows_for_rust_laravel::enums::FieldType;
 use workflows_for_rust_laravel::models::{WorkflowDefinition, WorkflowInstance};
-use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, host};
+use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, WorkflowUser, host};
 use workflows_for_rust_laravel::values::Resolved;
 use workflows_for_rust_laravel::{WorkflowsServiceProvider, workflows};
 
@@ -57,6 +57,10 @@ pub struct User {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
+}
+
+impl WorkflowUser for User {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
 #[model(morph = "document")]
@@ -354,6 +358,19 @@ pub async fn start(key: &str, subject: &Document) -> laravel::Result<WorkflowIns
         .ok_or_else(|| laravel::Error::msg(format!("no instance: {:?} {:?}", result.skipped, result.refused)))
 }
 
+/// Starts `owner`'s `key` on `subject`.
+pub async fn start_owned(key: &str, subject: &Document, owner: &Company) -> laravel::Result<WorkflowInstance> {
+    let result = workflows()
+        .await
+        .definition(key, Some(r(owner)))
+        .start(Some(host(subject.clone())))
+        .dispatch()
+        .await?;
+    result
+        .instance
+        .ok_or_else(|| laravel::Error::msg(format!("no instance: {:?} {:?}", result.skipped, result.refused)))
+}
+
 /// The golden at `name`.
 pub fn golden(name: &str) -> Value {
     let text = std::fs::read_to_string(format!("{DIR}/tests/goldens/contract/{name}")).unwrap_or_default();
@@ -386,3 +403,9 @@ pub fn create_with_approvals() -> Application {
         })
         .create()
 }
+
+#[cfg(feature = "notifications")]
+impl notifications_for_rust_laravel::NotificationModel for User {}
+
+#[cfg(feature = "notifications")]
+impl notifications_for_rust_laravel::NotificationModel for Document {}

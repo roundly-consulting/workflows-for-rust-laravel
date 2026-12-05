@@ -175,6 +175,13 @@ pub trait DeliversWebhooks: Send + Sync {
         payload: Map<String, Value>,
         idempotency_key: &str,
     ) -> laravel::Result<Value>;
+
+    /// Whether the webhooks package's event-type rules apply at publish: only for the bridge's
+    /// own deliverer (the PHP `instanceof WebhooksDeliverer` check). A host deliverer keeps the
+    /// default.
+    fn checks_webhook_event_types(&self) -> bool {
+        false
+    }
 }
 
 /// Resolves the user system-mode steps run as (PHP `workflows.system_user`).

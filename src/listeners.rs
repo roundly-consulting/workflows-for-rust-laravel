@@ -212,8 +212,8 @@ async fn condition_waits_exist(subject: &ModelRef) -> laravel::Result<bool> {
 
 /// Whether a write to `columns` may move a condition on the subject (PHP
 /// `ConditionWaits::affectedBy`).
-async fn affected_by<M: WorkflowSubject>(columns: &[&str]) -> bool {
-    let Some(kind) = subjects().await.for_morph(M::META.morph) else {
+async fn affected_by(morph: &str, columns: &[&str]) -> bool {
+    let Some(kind) = subjects().await.for_morph(morph) else {
         return true;
     };
     if kind.has_dynamic_fields() {
@@ -235,13 +235,24 @@ pub(crate) async fn subject_updated<M: WorkflowSubject + Clone>(event: Event<Upd
     {
         return deleted(subject).await;
     }
-    if !affected_by::<M>(&columns).await {
+    recheck(subject, &columns).await
+}
+
+/// Re-checks the condition waits of `subject` after a write to `columns`.
+async fn recheck(subject: HostModel, columns: &[&str]) -> laravel::Result<()> {
+    if !affected_by(&subject.reference().kind, columns).await {
         return Ok(());
     }
     if condition_waits_exist(&subject.reference()).await? {
         crate::handles::workflows().await.subject_model(subject).touch().await?;
     }
     Ok(())
+}
+
+/// A `set_field` wrote `column` (PHP saves the model, so its `updated` hook re-checks the
+/// subject's condition waits; the default write runs no model hooks).
+pub(crate) async fn subject_written(subject: HostModel, column: &str) -> laravel::Result<()> {
+    recheck(subject, &[column]).await
 }
 
 /// A subject was deleted: cancel its instances unless `workflows.subjects.on_deleted` keeps them.

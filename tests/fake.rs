@@ -462,7 +462,7 @@ async fn scripts_an_unregistered_bridged_type_with_declared_outcomes(app: Applic
                 node(
                     "approve",
                     "approval",
-                    json!({"approvers": [{"kind": "role", "role": "legal"}], "rule": "any"}),
+                    json!({"approvers": [{"kind": "triggered_by"}], "rule": "any"}),
                 ),
                 node("yes", "end", json!([])),
                 node("no", "end", json!({"status": "failed", "reason": "Rejected"})),

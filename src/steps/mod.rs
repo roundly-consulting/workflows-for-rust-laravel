@@ -484,7 +484,7 @@ impl ValidationScope {
 /// A step type (the PHP `StepType`). Implement it for host steps; keys are dotted
 /// (`acme.send_invoice`) and registered with `WorkflowsServiceProvider::step(…)`.
 #[async_trait]
-pub trait StepType: Send + Sync + 'static {
+pub trait StepType: std::any::Any + Send + Sync {
     /// The catalogue key.
     fn key(&self) -> String;
 
@@ -659,10 +659,6 @@ impl Types {
             .map(|(_, step)| step)
     }
 
-    fn contains_key(&self, key: &str) -> bool {
-        self.get(key).is_some()
-    }
-
     fn remove(&mut self, key: &str) -> Option<Arc<dyn StepType>> {
         let index = self.0.iter().position(|(existing, _)| existing == key)?;
         Some(self.0.remove(index).1)
@@ -747,12 +743,13 @@ impl StepCatalogue {
                 problem: crate::error::StepTypeProblem::Key,
             });
         }
-        if self
-            .types
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key(&key)
-        {
+        let existing = self.find(&key);
+        if let Some(existing) = existing {
+            // The same type again is accepted (the PHP same-class rule); another type is not.
+            let (existing, step): (&dyn std::any::Any, &dyn std::any::Any) = (existing.as_ref(), step.as_ref());
+            if existing.type_id() == step.type_id() {
+                return Ok(());
+            }
             return Err(WorkflowsError::DuplicateStepType { key });
         }
         crate::schema::assert_supported(&step.config_schema(), &key)?;

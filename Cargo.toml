@@ -53,6 +53,8 @@ tracing = "0.1"
 http-client-rate-limits-for-rust-laravel = { version = "0.1", path = "../http-client-rate-limits-for-rust-laravel" }
 # The forms bridge test boots forms with its media library.
 media-library-for-rust-laravel = { version = "0.1", path = "../media-library-for-rust-laravel" }
+# The notifications bridge test boots notifications with the options store it requires.
+options-for-rust-laravel = { version = "0.1", path = "../options-for-rust-laravel" }
 safe-fetch-for-rust-laravel = { version = "0.1", path = "../safe-fetch-for-rust-laravel" }
 sentinel-for-rust-laravel = { version = "0.1", path = "../sentinel-for-rust-laravel" }
 laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }

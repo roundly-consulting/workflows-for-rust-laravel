@@ -94,9 +94,19 @@ pub(crate) async fn validate_form(
 }
 
 /// Checks a webhook step's event against the webhooks package's catalogue.
-pub(crate) fn validate_webhook_event(event: Option<&Value>, node: Option<&str>) -> Vec<ValidationError> {
+// Async for the bridge's deliverer lookup; without the feature nothing is awaited.
+#[cfg_attr(not(feature = "webhooks"), allow(clippy::unused_async))]
+pub(crate) async fn validate_webhook_event(event: Option<&Value>, node: Option<&str>) -> Vec<ValidationError> {
     #[cfg(feature = "webhooks")]
-    return webhooks::validate_event(event, node);
+    {
+        let bridged = crate::contracts::webhooks()
+            .await
+            .is_some_and(|deliverer| deliverer.checks_webhook_event_types());
+        if bridged {
+            return webhooks::validate_event(event, node);
+        }
+        Vec::new()
+    }
     #[cfg(not(feature = "webhooks"))]
     {
         let _ = (event, node);

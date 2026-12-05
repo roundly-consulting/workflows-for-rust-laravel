@@ -4,8 +4,10 @@ pub mod actions;
 mod bridges;
 pub mod calendars;
 mod commands;
-mod conditions;
-mod config;
+/// The condition interpreter (the PHP `@internal` `Evaluator`), reachable for tests.
+#[doc(hidden)]
+pub mod conditions;
+pub mod config;
 mod contract;
 pub mod contracts;
 pub mod data;
@@ -39,11 +41,13 @@ pub mod testing;
 pub mod time;
 pub mod values;
 
+#[cfg(feature = "webhooks")]
+pub use bridges::webhooks::WebhooksDeliverer;
 pub use config::WorkflowsConfig;
 pub use contract::WorkflowsApi;
 pub use engine::escalations::{EscalationAction, EscalationActions, escalation_actions};
 pub use engine::{ExceptionMapper, StepFailure, map_exceptions};
-pub use error::{Result, WorkflowsError};
+pub use error::{DefinitionLookup, Result, StepTypeProblem, WorkflowsError};
 pub use fake::{RecordedOperation, WorkflowsFake};
 pub use handles::{
     CalendarsAccessor, CatalogueAccessor, DefinitionHandle, DefinitionsAccessor, DryRunTree, InstancesAccessor,

@@ -38,6 +38,15 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
     tx.schema()
+        .create("purchase_requests", |table| {
+            table.id();
+            table.big_integer("company_id").nullable();
+            table.string("title").nullable();
+            table.string("state").nullable();
+            table.timestamps();
+        })
+        .await?;
+    tx.schema()
         .create("tasks", |table| {
             table.id();
             table.string("title");

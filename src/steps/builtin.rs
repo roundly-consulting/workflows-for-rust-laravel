@@ -1132,7 +1132,22 @@ impl StepType for SetFieldStep {
         let Ok(value) = normalize_for_write(raw, &definition) else {
             return Err(StepError::because(FailureCode::InvalidValue, &[("field", field)]));
         };
+        // PHP saves the model, so lifecycle's guard refuses a state column written behind
+        // publish validation's back; the default write runs no model hooks, so check here.
+        if let Some(adapter) = crate::contracts::transitions().await
+            && adapter
+                .state_attributes(&subject.reference().kind)
+                .await
+                .iter()
+                .any(|column| column == definition.attribute())
+        {
+            return Err(StepError::failed(
+                FailureCode::FieldWriteRefused.as_str(),
+                crate::messages::get("failures.field_write_refused", &[]),
+            ));
+        }
         subject.write(&definition, &value).await?;
+        crate::listeners::subject_written(subject.clone(), definition.attribute()).await?;
         let written = match &value {
             Resolved::Json(value) if crate::php::is_scalar(value) => value.clone(),
             _ => Value::Null,
@@ -1612,7 +1627,7 @@ impl StepType for WebhookStep {
         {
             return vec![config_error(scope, Some("/event"), "pattern", "a dotted event key")];
         }
-        crate::bridges::validate_webhook_event(config.get("event"), scope.node_id())
+        crate::bridges::validate_webhook_event(config.get("event"), scope.node_id()).await
     }
 
     async fn handle(&self, context: &StepContext) -> StepOutcome {

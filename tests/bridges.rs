@@ -42,6 +42,7 @@ fn with_bridges() -> ApplicationBuilder {
     #[cfg(feature = "notifications")]
     {
         builder = builder.with_providers(|providers| {
+            providers.add(options_for_rust_laravel::OptionsServiceProvider::new());
             providers.add(notifications_for_rust_laravel::NotificationsServiceProvider::new());
         });
     }

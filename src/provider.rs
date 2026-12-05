@@ -9,7 +9,6 @@ use laravel::container::{Container, Registrar};
 use laravel::embed::Embedded;
 use laravel::event::Event;
 use laravel::foundation::ServiceProvider;
-use laravel::model::Model;
 use package_toolkit_for_rust_laravel::{reference, translation};
 
 use crate::NAMESPACE;
@@ -104,7 +103,7 @@ impl WorkflowsServiceProvider {
 
     /// Sets the user model `U` that parties and approvers resolve to.
     #[must_use]
-    pub fn users<U: Model<Key = i64> + Send + Sync + 'static>(mut self) -> Self {
+    pub fn users<U: crate::subjects::WorkflowUser>(mut self) -> Self {
         self.registrations
             .push(Arc::new(|registries| registries.subjects.users::<U>()));
         self

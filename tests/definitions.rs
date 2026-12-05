@@ -427,7 +427,7 @@ async fn the_catalogue_subjects_calendars_and_schemas_are_listed(app: Applicatio
             .catalogue()
             .register(std::sync::Arc::new(common::steps::SpyStep))
             .await
-            .is_err()
+            .is_ok()
     );
     assert!(workflows.subjects().find("document").await.is_some());
     assert_eq!(workflows.subjects().all().await.len(), 2);

@@ -233,9 +233,9 @@ impl SubjectType {
         let mut fields = self.fields.clone();
         for field in resolver(owner.cloned()).await {
             if !valid_field_name(&field.name) {
-                return Err(WorkflowsError::InvalidConfiguration(crate::messages::get(
-                    "exceptions.configuration.dynamic_fields",
-                    &[("type", self.key.clone())],
+                return Err(WorkflowsError::InvalidConfiguration(format!(
+                    "The dynamic_fields() resolver of subject type [{}] must return fields named like field() names (a-z, 0-9, _).",
+                    self.key
                 )));
             }
             if fields.iter().any(|existing| existing.name == field.name) {
@@ -438,6 +438,14 @@ pub fn same(a: Option<&ModelRef>, b: Option<&ModelRef>) -> bool {
     }
 }
 
+/// The host's user model, the one `user`, `field` and `triggered_by` parties resolve to (the
+/// PHP `workflows.models.user`). Name its soft-delete column so a deleted user is never a party,
+/// as PHP's `SoftDeletes` scope skips them.
+pub trait WorkflowUser: Model<Key = i64> + Serialize + Send + Sync + 'static {
+    /// The soft-delete column, when the model soft-deletes.
+    const DELETED_AT: Option<&'static str> = None;
+}
+
 /// A loaded host model, type-erased.
 #[async_trait]
 pub trait Host: Send + Sync {
@@ -610,9 +618,16 @@ impl Subjects {
         );
     }
 
-    /// Sets the user model parties resolve to.
-    pub fn users<U: Model<Key = i64> + Send + Sync + 'static>(&self) {
-        let exists: Exists = Arc::new(|id| Box::pin(async move { Ok(query::<U>().find(id).await?.is_some()) }));
+    /// Sets the user model parties resolve to: a missing or soft-deleted user resolves to nobody.
+    pub fn users<U: WorkflowUser>(&self) {
+        let exists: Exists = Arc::new(|id| {
+            Box::pin(async move {
+                let Some(user) = query::<U>().find(id).await? else {
+                    return Ok(false);
+                };
+                Ok(U::DELETED_AT.is_none_or(|column| attributes_of(&user).get(column).is_none_or(Value::is_null)))
+            })
+        });
         *self.users.write().unwrap_or_else(PoisonError::into_inner) = Some((U::META.morph.to_owned(), exists));
     }
 

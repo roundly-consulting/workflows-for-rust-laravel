@@ -53,6 +53,10 @@ impl DeliversWebhooks for WebhooksDeliverer {
         };
         Ok(Value::String(delivery.webhook_id()))
     }
+
+    fn checks_webhook_event_types(&self) -> bool {
+        true
+    }
 }
 
 /// Starts the workflows of an inbound delivery (the PHP `WebhooksBridge::receive`).
