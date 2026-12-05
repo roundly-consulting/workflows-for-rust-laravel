@@ -1,0 +1,204 @@
+{
+    "waiting": {
+        "id": "<ulid>",
+        "definition": "flow",
+        "version": 1,
+        "status": {
+            "value": "waiting",
+            "label": "Waiting"
+        },
+        "subject": {
+            "id": 1,
+            "type": "Document"
+        },
+        "subject_type": "document",
+        "owner": null,
+        "trigger": {
+            "type": "manual",
+            "key": null
+        },
+        "started_by": null,
+        "current_node": "wait",
+        "steps_count": 2,
+        "depth": 0,
+        "failure": null,
+        "started_at": "2026-11-08T10:00:00+00:00",
+        "ended_at": null,
+        "steps": [
+            {
+                "node": "start",
+                "type": "trigger",
+                "visit": 1,
+                "attempt": 1,
+                "status": {
+                    "value": "completed",
+                    "label": "Completed"
+                },
+                "outcome": "next",
+                "input": {
+                    "input": [],
+                    "trigger": []
+                },
+                "output": {
+                    "input": [],
+                    "trigger": []
+                },
+                "error": null,
+                "scheduled_for": null,
+                "started_at": "2026-11-08T10:00:00+00:00",
+                "finished_at": "2026-11-08T10:00:00+00:00"
+            },
+            {
+                "node": "wait",
+                "type": "wait",
+                "visit": 1,
+                "attempt": 1,
+                "status": {
+                    "value": "waiting",
+                    "label": "Waiting"
+                },
+                "outcome": null,
+                "input": {
+                    "event": "doc.signed",
+                    "timeout": "P2D"
+                },
+                "output": [],
+                "error": null,
+                "scheduled_for": null,
+                "started_at": "2026-11-08T10:00:00+00:00",
+                "finished_at": null
+            }
+        ],
+        "waits": [
+            {
+                "kind": {
+                    "value": "event",
+                    "label": "Event"
+                },
+                "due_at": null,
+                "event": "doc.signed",
+                "status": {
+                    "value": "pending",
+                    "label": "Pending"
+                }
+            },
+            {
+                "kind": {
+                    "value": "timeout",
+                    "label": "Timeout"
+                },
+                "due_at": "2026-11-10T10:00:00+00:00",
+                "event": null,
+                "status": {
+                    "value": "pending",
+                    "label": "Pending"
+                }
+            }
+        ],
+        "escalations": [
+            {
+                "level": 1,
+                "due_at": "2026-11-09T10:00:00+00:00",
+                "status": {
+                    "value": "pending",
+                    "label": "Pending"
+                },
+                "fired_at": null
+            }
+        ]
+    },
+    "completed": {
+        "id": "<ulid>",
+        "definition": "flow",
+        "version": 1,
+        "status": {
+            "value": "completed",
+            "label": "Completed"
+        },
+        "subject": {
+            "id": 1,
+            "type": "Document"
+        },
+        "subject_type": "document",
+        "owner": null,
+        "trigger": {
+            "type": "manual",
+            "key": null
+        },
+        "started_by": null,
+        "current_node": "done",
+        "steps_count": 3,
+        "depth": 0,
+        "failure": null,
+        "started_at": "2026-11-08T10:00:00+00:00",
+        "ended_at": "2026-11-08T11:30:00+00:00",
+        "steps": [
+            {
+                "node": "start",
+                "type": "trigger",
+                "visit": 1,
+                "attempt": 1,
+                "status": {
+                    "value": "completed",
+                    "label": "Completed"
+                },
+                "outcome": "next",
+                "input": {
+                    "input": [],
+                    "trigger": []
+                },
+                "output": {
+                    "input": [],
+                    "trigger": []
+                },
+                "error": null,
+                "scheduled_for": null,
+                "started_at": "2026-11-08T10:00:00+00:00",
+                "finished_at": "2026-11-08T10:00:00+00:00"
+            },
+            {
+                "node": "wait",
+                "type": "wait",
+                "visit": 1,
+                "attempt": 1,
+                "status": {
+                    "value": "completed",
+                    "label": "Completed"
+                },
+                "outcome": "received",
+                "input": {
+                    "event": "doc.signed",
+                    "timeout": "P2D"
+                },
+                "output": {
+                    "payload": {
+                        "by": "Ada"
+                    }
+                },
+                "error": null,
+                "scheduled_for": null,
+                "started_at": "2026-11-08T10:00:00+00:00",
+                "finished_at": "2026-11-08T11:30:00+00:00"
+            },
+            {
+                "node": "done",
+                "type": "end",
+                "visit": 1,
+                "attempt": 1,
+                "status": {
+                    "value": "completed",
+                    "label": "Completed"
+                },
+                "outcome": "end",
+                "input": [],
+                "output": null,
+                "error": null,
+                "scheduled_for": null,
+                "started_at": "2026-11-08T11:30:00+00:00",
+                "finished_at": "2026-11-08T11:30:00+00:00"
+            }
+        ],
+        "waits": [],
+        "escalations": []
+    }
+}

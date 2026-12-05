@@ -1,0 +1,58 @@
+[
+    {
+        "details": null,
+        "normalised": null
+    },
+    {
+        "details": [],
+        "normalised": null
+    },
+    {
+        "details": {
+            "status": 503,
+            "service": "billing"
+        },
+        "normalised": {
+            "status": 503,
+            "service": "billing"
+        }
+    },
+    {
+        "details": {
+            "password": "hunter2",
+            "api_key": "k",
+            "nested": {
+                "token": "t",
+                "ok": 1
+            }
+        },
+        "normalised": {
+            "password": "[redacted]",
+            "api_key": "[redacted]",
+            "nested": {
+                "token": "[redacted]",
+                "ok": 1
+            }
+        }
+    },
+    {
+        "details": {
+            "list": [
+                1,
+                2,
+                3
+            ],
+            "flag": true,
+            "none": null
+        },
+        "normalised": {
+            "list": [
+                1,
+                2,
+                3
+            ],
+            "flag": true,
+            "none": null
+        }
+    }
+]

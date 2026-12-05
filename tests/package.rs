@@ -4,7 +4,9 @@ const DIR: &str = env!("CARGO_MANIFEST_DIR");
 
 #[test]
 fn runtime_dependencies_follow_the_policy() {
-    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(DIR, &["async-trait"]);
+    // Named exceptions (plan D9/D10): `rsa` through crypto (key generation only), and `image`
+    // with its `simd-adler32` through the optional forms bridge (forms → media-library).
+    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(DIR, &["async-trait", "image", "rsa", "simd-adler32"]);
 }
 
 #[test]
@@ -19,5 +21,5 @@ fn every_language_has_the_same_lines() {
 
 #[test]
 fn the_manager_reaches_every_action() {
-    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 1);
+    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 27);
 }

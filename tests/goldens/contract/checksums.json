@@ -1,0 +1,80 @@
+[
+    {
+        "name": "scalars",
+        "value": {
+            "b": 1,
+            "a": "text",
+            "c": true,
+            "d": null,
+            "e": 1.5
+        },
+        "encoded": "{\"a\":\"text\",\"b\":1,\"c\":true,\"d\":null,\"e\":1.5}",
+        "checksum": "4870d932e0683b07727fc97d80411999a4be9310f9bd742b112df513b97dede9"
+    },
+    {
+        "name": "nested",
+        "value": {
+            "z": {
+                "y": [
+                    3,
+                    2,
+                    1
+                ],
+                "x": {
+                    "b": 2,
+                    "a": 1
+                }
+            },
+            "a": []
+        },
+        "encoded": "{\"a\":[],\"z\":{\"x\":{\"a\":1,\"b\":2},\"y\":[3,2,1]}}",
+        "checksum": "1923d1b4f0d1ad14abf7c807235d3b2ec4173c3c52e6e448be31153417a47069"
+    },
+    {
+        "name": "unicode",
+        "value": {
+            "name": "Schválenie – €",
+            "path": "a/b"
+        },
+        "encoded": "{\"name\":\"Schválenie – €\",\"path\":\"a/b\"}",
+        "checksum": "bcf67cf4d5d9851a08e34eb835912c8407698fd5b35d2ce25d87915da248c588"
+    },
+    {
+        "name": "float",
+        "value": {
+            "amount": 10.0,
+            "rate": 0.1
+        },
+        "encoded": "{\"amount\":10.0,\"rate\":0.1}",
+        "checksum": "893b525229b5190ece70b12cd7ddad32f2d2dee66579cf34e745519c7b28db9a"
+    },
+    {
+        "name": "graph",
+        "value": {
+            "schema": "roundly.workflows.graph/v1",
+            "nodes": [
+                {
+                    "id": "start",
+                    "type": "trigger",
+                    "config": {
+                        "trigger": "manual"
+                    }
+                },
+                {
+                    "id": "done",
+                    "type": "end",
+                    "config": []
+                }
+            ],
+            "edges": [
+                {
+                    "from": "start",
+                    "to": "done",
+                    "outcome": "next"
+                }
+            ]
+        },
+        "encoded": "{\"edges\":[{\"from\":\"start\",\"outcome\":\"next\",\"to\":\"done\"}],\"nodes\":[{\"config\":{\"trigger\":\"manual\"},\"id\":\"start\",\"type\":\"trigger\"},{\"config\":[],\"id\":\"done\",\"type\":\"end\"}],\"schema\":\"roundly.workflows.graph/v1\"}",
+        "checksum": "c9caa1f9cd0431c2003c10965e609baa2d6aed0f5b7c0b19c616806bc0bea99f"
+    }
+]

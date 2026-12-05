@@ -1,0 +1,422 @@
+{
+    "waiting": {
+        "workflow_instances": [
+            {
+                "id": 1,
+                "ulid": "<ulid>",
+                "definition_id": 2,
+                "version_id": 2,
+                "owner_type": null,
+                "owner_id": null,
+                "subject_key": "document",
+                "subject_type": "RoundlyConsulting\\Workflows\\Tests\\Fixtures\\App\\Models\\Document",
+                "subject_id": 1,
+                "trigger_type": "manual",
+                "trigger_key": null,
+                "trigger_payload": {
+                    "input": [],
+                    "trigger": []
+                },
+                "idempotency_digest": "af94fce6580e0afefa1ed82a301c813cdacb9a8666ce8c41b00bbcba68137453",
+                "status": "waiting",
+                "current_node_id": "wait",
+                "steps_count": 2,
+                "depth": 0,
+                "parent_instance_id": null,
+                "parent_step_run_id": null,
+                "root_instance_id": null,
+                "actor_mode": "system",
+                "starter_type": null,
+                "starter_id": null,
+                "failure_code": null,
+                "failure_message": null,
+                "failed_node_id": null,
+                "started_at": "2026-11-08 10:00:00",
+                "ended_at": null,
+                "lock_version": 3,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null,
+                "failure_details": null
+            }
+        ],
+        "workflow_step_runs": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "node_id": "start",
+                "node_type": "trigger",
+                "visit": 1,
+                "attempt": 1,
+                "status": "completed",
+                "idempotency_key": "wf:<ulid>:start:1",
+                "input": {
+                    "input": [],
+                    "trigger": []
+                },
+                "output": {
+                    "input": [],
+                    "trigger": []
+                },
+                "resume_signal": null,
+                "outcome": "next",
+                "error_code": null,
+                "error_message": null,
+                "error_retryable": null,
+                "claim_token": null,
+                "lease_until": null,
+                "scheduled_for": null,
+                "dispatched_at": null,
+                "probe_pushed_at": null,
+                "started_at": "2026-11-08 10:00:00",
+                "finished_at": "2026-11-08 10:00:00",
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null,
+                "error_details": null
+            },
+            {
+                "id": 2,
+                "instance_id": 1,
+                "node_id": "wait",
+                "node_type": "wait",
+                "visit": 1,
+                "attempt": 1,
+                "status": "waiting",
+                "idempotency_key": "wf:<ulid>:wait:1",
+                "input": {
+                    "event": "doc.signed",
+                    "timeout": "P2D"
+                },
+                "output": [],
+                "resume_signal": null,
+                "outcome": null,
+                "error_code": null,
+                "error_message": null,
+                "error_retryable": null,
+                "claim_token": "<ulid>",
+                "lease_until": "2026-11-08 10:10:00",
+                "scheduled_for": null,
+                "dispatched_at": "2026-11-08 10:00:00",
+                "probe_pushed_at": null,
+                "started_at": "2026-11-08 10:00:00",
+                "finished_at": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null,
+                "error_details": null
+            }
+        ],
+        "workflow_waits": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "kind": "event",
+                "due_at": null,
+                "event_key": "doc.signed",
+                "match": {
+                    "subject": true
+                },
+                "condition": null,
+                "outcome": null,
+                "payload": null,
+                "status": "pending",
+                "claim_token": null,
+                "claimed_at": null,
+                "fired_at": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null
+            },
+            {
+                "id": 2,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "kind": "timeout",
+                "due_at": "2026-11-10 10:00:00",
+                "event_key": null,
+                "match": null,
+                "condition": null,
+                "outcome": "timed_out",
+                "payload": null,
+                "status": "pending",
+                "claim_token": null,
+                "claimed_at": null,
+                "fired_at": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null
+            }
+        ],
+        "workflow_escalations": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "level": 1,
+                "due_at": "2026-11-09 10:00:00",
+                "actions": [
+                    {
+                        "type": "start_workflow",
+                        "definition": "chase"
+                    }
+                ],
+                "status": "pending",
+                "attempts": 0,
+                "claim_token": null,
+                "claimed_at": null,
+                "fired_at": null,
+                "cancelled_at": null,
+                "error_code": null,
+                "error_message": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null
+            }
+        ],
+        "workflow_idempotency_keys": [
+            {
+                "id": 1,
+                "scope": "start",
+                "key": "af94fce6580e0afefa1ed82a301c813cdacb9a8666ce8c41b00bbcba68137453",
+                "definition_id": 2,
+                "instance_id": 1,
+                "result": null,
+                "expires_at": "2026-12-08 10:00:00",
+                "created_at": "2026-11-08 10:00:00"
+            }
+        ]
+    },
+    "completed": {
+        "workflow_instances": [
+            {
+                "id": 1,
+                "ulid": "<ulid>",
+                "definition_id": 2,
+                "version_id": 2,
+                "owner_type": null,
+                "owner_id": null,
+                "subject_key": "document",
+                "subject_type": "RoundlyConsulting\\Workflows\\Tests\\Fixtures\\App\\Models\\Document",
+                "subject_id": 1,
+                "trigger_type": "manual",
+                "trigger_key": null,
+                "trigger_payload": {
+                    "input": [],
+                    "trigger": []
+                },
+                "idempotency_digest": "af94fce6580e0afefa1ed82a301c813cdacb9a8666ce8c41b00bbcba68137453",
+                "status": "completed",
+                "current_node_id": "done",
+                "steps_count": 3,
+                "depth": 0,
+                "parent_instance_id": null,
+                "parent_step_run_id": null,
+                "root_instance_id": null,
+                "actor_mode": "system",
+                "starter_type": null,
+                "starter_id": null,
+                "failure_code": null,
+                "failure_message": null,
+                "failed_node_id": null,
+                "started_at": "2026-11-08 10:00:00",
+                "ended_at": "2026-11-08 11:30:00",
+                "lock_version": 6,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null,
+                "failure_details": null
+            }
+        ],
+        "workflow_step_runs": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "node_id": "start",
+                "node_type": "trigger",
+                "visit": 1,
+                "attempt": 1,
+                "status": "completed",
+                "idempotency_key": "wf:<ulid>:start:1",
+                "input": {
+                    "input": [],
+                    "trigger": []
+                },
+                "output": {
+                    "input": [],
+                    "trigger": []
+                },
+                "resume_signal": null,
+                "outcome": "next",
+                "error_code": null,
+                "error_message": null,
+                "error_retryable": null,
+                "claim_token": null,
+                "lease_until": null,
+                "scheduled_for": null,
+                "dispatched_at": null,
+                "probe_pushed_at": null,
+                "started_at": "2026-11-08 10:00:00",
+                "finished_at": "2026-11-08 10:00:00",
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 10:00:00",
+                "deleted_at": null,
+                "error_details": null
+            },
+            {
+                "id": 2,
+                "instance_id": 1,
+                "node_id": "wait",
+                "node_type": "wait",
+                "visit": 1,
+                "attempt": 1,
+                "status": "completed",
+                "idempotency_key": "wf:<ulid>:wait:1",
+                "input": {
+                    "event": "doc.signed",
+                    "timeout": "P2D"
+                },
+                "output": {
+                    "payload": {
+                        "by": "Ada"
+                    }
+                },
+                "resume_signal": {
+                    "kind": "event",
+                    "key": "doc.signed",
+                    "payload": {
+                        "by": "Ada"
+                    },
+                    "outcome": null,
+                    "wait_id": 1
+                },
+                "outcome": "received",
+                "error_code": null,
+                "error_message": null,
+                "error_retryable": null,
+                "claim_token": "<ulid>",
+                "lease_until": "2026-11-08 11:40:00",
+                "scheduled_for": null,
+                "dispatched_at": "2026-11-08 10:00:00",
+                "probe_pushed_at": null,
+                "started_at": "2026-11-08 10:00:00",
+                "finished_at": "2026-11-08 11:30:00",
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null,
+                "error_details": null
+            },
+            {
+                "id": 3,
+                "instance_id": 1,
+                "node_id": "done",
+                "node_type": "end",
+                "visit": 1,
+                "attempt": 1,
+                "status": "completed",
+                "idempotency_key": "wf:<ulid>:done:1",
+                "input": [],
+                "output": null,
+                "resume_signal": null,
+                "outcome": "end",
+                "error_code": null,
+                "error_message": null,
+                "error_retryable": null,
+                "claim_token": null,
+                "lease_until": null,
+                "scheduled_for": null,
+                "dispatched_at": null,
+                "probe_pushed_at": null,
+                "started_at": "2026-11-08 11:30:00",
+                "finished_at": "2026-11-08 11:30:00",
+                "created_at": "2026-11-08 11:30:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null,
+                "error_details": null
+            }
+        ],
+        "workflow_waits": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "kind": "event",
+                "due_at": null,
+                "event_key": "doc.signed",
+                "match": {
+                    "subject": true
+                },
+                "condition": null,
+                "outcome": null,
+                "payload": {
+                    "by": "Ada"
+                },
+                "status": "fired",
+                "claim_token": "<ulid>",
+                "claimed_at": "2026-11-08 11:30:00",
+                "fired_at": "2026-11-08 11:30:00",
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null
+            },
+            {
+                "id": 2,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "kind": "timeout",
+                "due_at": "2026-11-10 10:00:00",
+                "event_key": null,
+                "match": null,
+                "condition": null,
+                "outcome": "timed_out",
+                "payload": null,
+                "status": "cancelled",
+                "claim_token": null,
+                "claimed_at": null,
+                "fired_at": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null
+            }
+        ],
+        "workflow_escalations": [
+            {
+                "id": 1,
+                "instance_id": 1,
+                "step_run_id": 2,
+                "level": 1,
+                "due_at": "2026-11-09 10:00:00",
+                "actions": [
+                    {
+                        "type": "start_workflow",
+                        "definition": "chase"
+                    }
+                ],
+                "status": "cancelled",
+                "attempts": 0,
+                "claim_token": null,
+                "claimed_at": null,
+                "fired_at": null,
+                "cancelled_at": "2026-11-08 11:30:00",
+                "error_code": null,
+                "error_message": null,
+                "created_at": "2026-11-08 10:00:00",
+                "updated_at": "2026-11-08 11:30:00",
+                "deleted_at": null
+            }
+        ],
+        "workflow_idempotency_keys": [
+            {
+                "id": 1,
+                "scope": "start",
+                "key": "af94fce6580e0afefa1ed82a301c813cdacb9a8666ce8c41b00bbcba68137453",
+                "definition_id": 2,
+                "instance_id": 1,
+                "result": null,
+                "expires_at": "2026-12-08 10:00:00",
+                "created_at": "2026-11-08 10:00:00"
+            }
+        ]
+    }
+}

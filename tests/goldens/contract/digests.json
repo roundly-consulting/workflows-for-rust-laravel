@@ -1,0 +1,32 @@
+[
+    {
+        "kind": "start",
+        "definition_id": 1,
+        "key": "order-7",
+        "digest": "25218177593edde11fd1fdbc7397487dafd7ce6b96fdbab24c5aa2bf1eff7a44"
+    },
+    {
+        "kind": "start",
+        "definition_id": 42,
+        "key": "Ünïcode key",
+        "digest": "3a21ac9a9f725b275a2d8df9424252451df7e59ec96b8fb68dcc45c415f6a353"
+    },
+    {
+        "kind": "start",
+        "definition_id": 7,
+        "key": "",
+        "digest": "81954e298f1ec7961525f1b1f69e87cfdc5e2b6ab821d324cf9b9a9b267f314d"
+    },
+    {
+        "kind": "effect",
+        "step_key": "wf:9:approve:1",
+        "name": "round",
+        "digest": "66af28c05969dbbada53ceba1fb648b2e0ece63f278ecc51805180e53043dc8f"
+    },
+    {
+        "kind": "effect",
+        "step_key": "wf:9:notify:2",
+        "name": "delivery",
+        "digest": "cff1b90b9c675d0bde7424f920da23461999909fa72267b3673054ba4fb37e9f"
+    }
+]

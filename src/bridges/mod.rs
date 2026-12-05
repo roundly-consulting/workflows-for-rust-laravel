@@ -1,0 +1,125 @@
+//! Optional integrations with sibling crates, each behind a Cargo feature (the PHP twin's
+//! `Bridges`, which switch on when the sibling package is installed).
+
+use package_toolkit_for_rust_laravel::reference::ModelRef;
+use serde_json::{Map, Value};
+
+use crate::data::ValidationError;
+use crate::error::{Result, WorkflowsError};
+
+#[cfg(feature = "approvals")]
+pub mod approvals;
+#[cfg(feature = "forms")]
+mod forms;
+#[cfg(feature = "lifecycle")]
+pub mod lifecycle;
+#[cfg(feature = "notifications")]
+pub mod notifications;
+#[cfg(feature = "opening-hours")]
+pub mod opening_hours;
+#[cfg(feature = "teams")]
+pub mod teams;
+#[cfg(feature = "webhooks")]
+pub mod webhooks;
+
+/// The bridges compiled in.
+#[must_use]
+pub fn installed() -> Vec<&'static str> {
+    let mut installed = Vec::new();
+    if cfg!(feature = "approvals") {
+        installed.push("approvals");
+    }
+    if cfg!(feature = "forms") {
+        installed.push("forms");
+    }
+    if cfg!(feature = "lifecycle") {
+        installed.push("lifecycle");
+    }
+    if cfg!(feature = "notifications") {
+        installed.push("notifications");
+    }
+    if cfg!(feature = "opening-hours") {
+        installed.push("opening-hours");
+    }
+    if cfg!(feature = "teams") {
+        installed.push("teams");
+    }
+    if cfg!(feature = "webhooks") {
+        installed.push("webhooks");
+    }
+    installed
+}
+
+/// Whether the bridge `name` is compiled in.
+#[must_use]
+pub fn available(name: &str) -> bool {
+    installed().contains(&name)
+}
+
+/// Whether the form `form` exists (`None`: no forms bridge).
+pub(crate) async fn forms_exist(form: &str) -> Option<bool> {
+    #[cfg(feature = "forms")]
+    return Some(forms::exists(form).await);
+    #[cfg(not(feature = "forms"))]
+    {
+        let _ = form;
+        None
+    }
+}
+
+/// Validates (and optionally submits) a form trigger's input.
+pub(crate) async fn validate_form(
+    form: &str,
+    input: &Map<String, Value>,
+    submit: bool,
+    by: Option<&ModelRef>,
+) -> Result<Map<String, Value>> {
+    #[cfg(feature = "forms")]
+    return forms::validate(form, input, submit, by).await;
+    #[cfg(not(feature = "forms"))]
+    {
+        let _ = (form, input, submit, by);
+        let mut errors = std::collections::BTreeMap::new();
+        errors.insert(
+            "form".to_owned(),
+            vec![
+                crate::failure::FailureCode::AdapterMissing
+                    .message(&[("package", "forms-for-rust-laravel".to_owned())]),
+            ],
+        );
+        Err(WorkflowsError::InvalidTriggerInput { errors })
+    }
+}
+
+/// Checks a webhook step's event against the webhooks package's catalogue.
+pub(crate) fn validate_webhook_event(event: Option<&Value>, node: Option<&str>) -> Vec<ValidationError> {
+    #[cfg(feature = "webhooks")]
+    return webhooks::validate_event(event, node);
+    #[cfg(not(feature = "webhooks"))]
+    {
+        let _ = (event, node);
+        Vec::new()
+    }
+}
+
+/// Wires the compiled-in bridges into the registries and the container.
+#[allow(unused_variables)] // every bridge is optional
+pub(crate) fn register(
+    app: &mut laravel::container::Registrar,
+    catalogue: &crate::steps::StepCatalogue,
+    calendars: &crate::calendars::CalendarRegistry,
+    escalations: &crate::engine::escalations::EscalationActions,
+) {
+    #[cfg(feature = "approvals")]
+    approvals::register(app, catalogue);
+    #[cfg(feature = "lifecycle")]
+    lifecycle::register(app);
+    #[cfg(feature = "notifications")]
+    notifications::register(catalogue, escalations);
+    #[cfg(feature = "opening-hours")]
+    opening_hours::register(calendars);
+    #[cfg(feature = "teams")]
+    teams::register(app);
+    #[cfg(feature = "webhooks")]
+    webhooks::register(app);
+}

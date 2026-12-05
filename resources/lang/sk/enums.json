@@ -1,0 +1,183 @@
+{
+    "definition_status": {
+        "draft": "Koncept",
+        "active": "Aktívny",
+        "retired": "Vyradený"
+    },
+    "version_status": {
+        "draft": "Koncept",
+        "published": "Zverejnená",
+        "superseded": "Nahradená"
+    },
+    "instance_status": {
+        "running": "Beží",
+        "waiting": "Čaká",
+        "completed": "Dokončená",
+        "failed": "Zlyhala",
+        "cancelled": "Zrušená"
+    },
+    "step_run_status": {
+        "queued": "Vo fronte",
+        "running": "Beží",
+        "waiting": "Čaká",
+        "completed": "Dokončený",
+        "failed": "Zlyhal",
+        "cancelled": "Zrušený"
+    },
+    "wait_kind": {
+        "timer": "Časovač",
+        "event": "Udalosť",
+        "condition": "Podmienka",
+        "retry": "Opakovanie",
+        "timeout": "Časový limit"
+    },
+    "wait_status": {
+        "pending": "Čaká",
+        "claimed": "Prevzaté",
+        "fired": "Spustené",
+        "cancelled": "Zrušené"
+    },
+    "escalation_status": {
+        "pending": "Čaká",
+        "claimed": "Prevzatá",
+        "fired": "Spustená",
+        "failed": "Zlyhala",
+        "cancelled": "Zrušená"
+    },
+    "actor_mode": {
+        "system": "Systém",
+        "on_behalf_of": "V mene spúšťajúceho používateľa"
+    },
+    "trigger_type": {
+        "manual": "Manuálny",
+        "event": "Udalosť aplikácie",
+        "schedule": "Plán",
+        "webhook": "Webhook"
+    },
+    "field_type": {
+        "string": "Text",
+        "text": "Dlhý text",
+        "integer": "Celé číslo",
+        "decimal": "Desatinné číslo",
+        "boolean": "Áno / nie",
+        "date": "Dátum",
+        "datetime": "Dátum a čas",
+        "enum": "Výber",
+        "party": "Osoba",
+        "list": "Zoznam"
+    },
+    "severity": {
+        "error": "Chyba",
+        "warning": "Upozornenie"
+    },
+    "condition_operator": {
+        "equals": "rovná sa",
+        "in": "je jedným z",
+        "gt": "väčšie ako",
+        "lt": "menšie ako",
+        "between": "medzi",
+        "empty": "je prázdne",
+        "contains": "obsahuje",
+        "before": "pred",
+        "after": "po"
+    },
+    "duration_unit": {
+        "minutes": "Minúty",
+        "hours": "Hodiny",
+        "days": "Dni",
+        "weeks": "Týždne",
+        "months": "Mesiace",
+        "business_minutes": "Pracovné minúty",
+        "business_hours": "Pracovné hodiny",
+        "business_days": "Pracovné dni"
+    },
+    "signal_kind": {
+        "timer": "Časovač",
+        "event": "Udalosť",
+        "condition": "Podmienka",
+        "probe": "Kontrola",
+        "retry": "Opakovanie",
+        "timeout": "Časový limit"
+    },
+    "workflow_operation": {
+        "create_definition": "Vytvorenie",
+        "restore_definition": "Obnovenie",
+        "edit": "Úprava",
+        "discard_draft": "Zahodenie konceptu",
+        "publish": "Zverejnenie",
+        "retire": "Vyradenie",
+        "activate": "Aktivácia",
+        "resolve_flag": "Vyriešenie príznaku",
+        "import": "Import",
+        "start": "Spustenie",
+        "emit": "Vyslanie udalosti",
+        "signal": "Signál",
+        "webhook": "Webhook",
+        "retry": "Opakovanie",
+        "cancel": "Zrušenie",
+        "touch": "Dotyk",
+        "wake": "Prebudenie",
+        "prune": "Čistenie",
+        "dry_run": "Skúšobný beh",
+        "sync": "Synchronizácia",
+        "rotate_webhook": "Obnovenie webhooku"
+    },
+    "validation_code": {
+        "invalid_schema_version": "Neplatná verzia schémy",
+        "invalid_structure": "Neplatná štruktúra",
+        "invalid_node_id": "Neplatné id uzla",
+        "duplicate_node": "Duplicitný uzol",
+        "dangling_edge": "Visiaca hrana",
+        "graph_too_large": "Príliš veľký graf",
+        "unknown_node_type": "Neznámy typ uzla",
+        "adapter_missing": "Chýbajúci adaptér",
+        "invalid_config": "Neplatné nastavenie",
+        "trigger_count": "Počet spúšťačov",
+        "no_end": "Chýba koniec",
+        "trigger_has_incoming": "Spúšťač s prichádzajúcou hranou",
+        "end_has_outgoing": "Koniec s odchádzajúcou hranou",
+        "missing_outcome": "Chýbajúci výsledok",
+        "unknown_outcome": "Neznámy výsledok",
+        "duplicate_outcome": "Duplicitný výsledok",
+        "outcome_label_required": "Chýba označenie výsledku",
+        "unreachable_node": "Nedosiahnuteľný uzol",
+        "cycle_without_breaker": "Slučka bez prerušenia",
+        "unknown_field": "Neznáme pole",
+        "operator_not_allowed": "Nepovolený operátor",
+        "invalid_value": "Neplatná hodnota",
+        "unknown_input": "Neznámy vstup",
+        "invalid_reference": "Neplatný odkaz",
+        "field_not_writable": "Nezapisovateľné pole",
+        "subject_owner_unresolvable": "Neurčiteľný vlastník subjektu",
+        "unknown_subject_type": "Neznámy typ subjektu",
+        "actor_requires_user": "Aktér vyžaduje používateľa",
+        "unresolved_import_reference": "Nevyriešený importovaný odkaz",
+        "unknown_definition": "Neznámy pracovný postup",
+        "child_trigger_not_manual": "Spúšťač podriadeného postupu nie je manuálny",
+        "missing_child_input": "Chýbajúci vstup podriadeného postupu",
+        "self_start": "Spúšťa sám seba",
+        "unknown_calendar": "Neznámy kalendár",
+        "roles_unavailable": "Roly nie sú dostupné",
+        "invalid_cron": "Neplatný cron",
+        "condition_too_complex": "Príliš zložitá podmienka",
+        "unknown_transition": "Neznámy prechod",
+        "unknown_notification_type": "Neznámy typ notifikácie",
+        "unknown_form": "Neznámy formulár",
+        "unknown_webhook_event": "Neznáma webhooková udalosť",
+        "webhook_endpoint_taken": "Webhookový koncový bod je obsadený",
+        "approvers_excluded": "Všetci schvaľovatelia sú vylúčení"
+    },
+    "doctor_level": {
+        "ok": "V poriadku",
+        "warn": "Upozornenie",
+        "fail": "Chyba"
+    },
+    "sync_status": {
+        "created": "Vytvorený",
+        "drafted": "Uložený koncept",
+        "published": "Zverejnený",
+        "unchanged": "Bez zmeny",
+        "invalid": "Neplatný",
+        "failed": "Zlyhal"
+    }
+}

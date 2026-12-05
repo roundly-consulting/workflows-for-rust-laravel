@@ -1,0 +1,261 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://roundly-consulting.com/schemas/roundly.workflows.graph/v1.json",
+    "title": "Workflow graph",
+    "type": "object",
+    "required": [
+        "schema",
+        "nodes",
+        "edges"
+    ],
+    "properties": {
+        "schema": {
+            "const": "roundly.workflows.graph/v1"
+        },
+        "settings": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "enum": [
+                        "system",
+                        "on_behalf_of"
+                    ],
+                    "default": "system"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "IANA timezone; default workflows.timezone, else app.timezone."
+                },
+                "calendar": {
+                    "type": "string",
+                    "description": "Default business calendar (weekdays, opening_hours:<name> or a host calendar)."
+                },
+                "limits": {
+                    "type": "object",
+                    "properties": {
+                        "max_steps": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 200
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "retry": {
+                    "$ref": "#/$defs/retry"
+                }
+            },
+            "additionalProperties": false
+        },
+        "nodes": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "type"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "A step catalogue key."
+                    },
+                    "config": {
+                        "type": "object",
+                        "description": "Validated against the type's config schema."
+                    },
+                    "retry": {
+                        "$ref": "#/$defs/retry"
+                    },
+                    "escalations": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                            "$ref": "#/$defs/escalation"
+                        }
+                    },
+                    "ui": {
+                        "type": "object",
+                        "description": "Free-form (position, label); ignored by the engine."
+                    }
+                },
+                "additionalProperties": false
+            }
+        },
+        "edges": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+                "type": "object",
+                "required": [
+                    "from",
+                    "to"
+                ],
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "description": "Required unless the source type's only outcome is next."
+                    }
+                },
+                "additionalProperties": false
+            }
+        }
+    },
+    "additionalProperties": false,
+    "$defs": {
+        "value": {
+            "description": "A literal, {\"ref\": \"<path>\"} or {\"relative\": <duration>}."
+        },
+        "field": {
+            "type": "string",
+            "format": "field-path",
+            "maxLength": 200
+        },
+        "party": {
+            "type": "object",
+            "required": [
+                "kind"
+            ],
+            "properties": {
+                "kind": {
+                    "enum": [
+                        "user",
+                        "field",
+                        "role",
+                        "triggered_by"
+                    ]
+                },
+                "id": {
+                    "type": [
+                        "integer",
+                        "string"
+                    ],
+                    "x-workflows-owner-specific": true
+                },
+                "field": {
+                    "$ref": "#/$defs/field"
+                },
+                "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                }
+            },
+            "additionalProperties": false
+        },
+        "parties": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/party"
+            },
+            "minItems": 1,
+            "maxItems": 50
+        },
+        "duration": {
+            "anyOf": [
+                {
+                    "type": "string",
+                    "format": "duration"
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "amount",
+                        "unit"
+                    ],
+                    "properties": {
+                        "amount": {
+                            "type": "integer",
+                            "minimum": -100000,
+                            "maximum": 100000
+                        },
+                        "unit": {
+                            "enum": [
+                                "minutes",
+                                "hours",
+                                "days",
+                                "weeks",
+                                "months",
+                                "business_minutes",
+                                "business_hours",
+                                "business_days"
+                            ]
+                        },
+                        "calendar": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "condition": {
+            "type": "object",
+            "description": "A declarative condition: {\"all\"|\"any\": [...]}, {\"not\": {...}} or {\"field\", \"op\", \"value\"}."
+        },
+        "retry": {
+            "type": "object",
+            "properties": {
+                "max_attempts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10
+                },
+                "backoff": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "escalation": {
+            "type": "object",
+            "required": [
+                "after",
+                "actions"
+            ],
+            "properties": {
+                "after": {
+                    "$ref": "#/$defs/duration"
+                },
+                "actions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "type"
+                        ],
+                        "properties": {
+                            "type": {
+                                "enum": [
+                                    "notify",
+                                    "reassign",
+                                    "start_workflow"
+                                ]
+                            }
+                        }
+                    }
+                }
+            },
+            "additionalProperties": false
+        }
+    }
+}

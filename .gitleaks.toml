@@ -1,0 +1,11 @@
+# Test vectors, not credentials: the contract goldens copied byte-identical from the PHP twin's
+# tests/Fixtures/contract (SHA-256 idempotency digests of fixed test keys). Everything else in
+# the repo is still scanned with the default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Workflows test vectors"
+paths = [
+  '''^tests/goldens/contract/[a-z0-9.-]+\.json$''',
+]

@@ -1,0 +1,62 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://roundly-consulting.com/schemas/roundly.workflows.template/v1.json",
+    "title": "Workflow template",
+    "type": "object",
+    "required": [
+        "schema",
+        "definition",
+        "graph"
+    ],
+    "properties": {
+        "schema": {
+            "const": "roundly.workflows.template/v1"
+        },
+        "definition": {
+            "type": "object",
+            "required": [
+                "key",
+                "name"
+            ],
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "subject_type": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "description": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "graph": {
+            "$ref": "roundly.workflows.graph/v1"
+        },
+        "review": {
+            "type": "array"
+        },
+        "exported_at": {
+            "type": "string",
+            "format": "date-time"
+        },
+        "source": {
+            "type": "object",
+            "properties": {
+                "checksum": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}

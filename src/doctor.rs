@@ -1,0 +1,312 @@
+//! `workflows:doctor`: checks the installation (the PHP `Support\Doctor`).
+
+use serde_json::{Value, json};
+
+use crate::config::WorkflowsConfig;
+use crate::enums::{
+    DefinitionStatus, DoctorLevel, EscalationStatus, InstanceStatus, StepRunStatus, TriggerType, VersionStatus,
+    WaitStatus,
+};
+use crate::error::Result;
+use crate::listeners::EventMappings;
+use crate::models::{StepRun, WorkflowDefinition, WorkflowEscalation, WorkflowInstance, WorkflowVersion, WorkflowWait};
+use crate::steps::catalogue;
+use crate::time::{Timestamp, now};
+
+/// One doctor finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoctorFinding {
+    /// How bad.
+    pub level: DoctorLevel,
+    /// The check.
+    pub check: String,
+    /// What it found.
+    pub message: String,
+}
+
+impl DoctorFinding {
+    fn new(level: DoctorLevel, check: &str, message: impl Into<String>) -> Self {
+        Self {
+            level,
+            check: check.to_owned(),
+            message: message.into(),
+        }
+    }
+
+    /// `{level, check, message}`.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        json!({ "level": self.level.as_str(), "check": self.check, "message": self.message })
+    }
+}
+
+/// Runs every check.
+///
+/// # Errors
+///
+/// A query or cache failure.
+pub async fn run() -> Result<Vec<DoctorFinding>> {
+    let config = WorkflowsConfig::current();
+    let mut findings = vec![DoctorFinding::new(
+        DoctorLevel::Ok,
+        "key types",
+        format!(
+            "subjects {}, owners {}, users {}",
+            config.subject_key_type.as_deref().unwrap_or(&config.key_type),
+            config.owner_key_type.as_deref().unwrap_or(&config.key_type),
+            config.key_type,
+        ),
+    )];
+    findings.push(if config.queue_enabled {
+        DoctorFinding::new(
+            DoctorLevel::Ok,
+            "queue",
+            config.queue_connection.clone().unwrap_or_else(|| "default".to_owned()),
+        )
+    } else {
+        DoctorFinding::new(
+            DoctorLevel::Warn,
+            "queue",
+            "Queue off: steps run inline in the request that starts them.",
+        )
+    });
+    findings.push(wake().await?);
+    let installed = crate::bridges::installed();
+    findings.push(DoctorFinding::new(
+        DoctorLevel::Ok,
+        "bridges",
+        if installed.is_empty() {
+            "none".to_owned()
+        } else {
+            installed.join(", ")
+        },
+    ));
+    findings.extend(catalogue_findings().await);
+    findings.extend(versions(&config).await?);
+    findings.extend(events().await);
+    if config.webhooks_enabled {
+        findings.push(DoctorFinding::new(
+            DoctorLevel::Ok,
+            "webhooks",
+            "http::routes, behind the host's verifying middleware",
+        ));
+    }
+    findings.extend(stuck(&config).await?);
+    findings.extend(backlog().await?);
+    findings.push(failures().await?);
+    Ok(findings)
+}
+
+async fn wake() -> Result<DoctorFinding> {
+    let last = if laravel::context::Context::current().is_some() {
+        laravel::cache::get::<String>(crate::actions::wake::LAST_RUN).await?
+    } else {
+        None
+    };
+    let Some(last) = last else {
+        return Ok(DoctorFinding::new(
+            DoctorLevel::Warn,
+            "wake",
+            "workflows:wake has not run yet: schedule it every minute.",
+        ));
+    };
+    let stale = crate::time::parse(&last).is_none_or(|at| at < minutes_ago(5));
+    Ok(if stale {
+        DoctorFinding::new(
+            DoctorLevel::Warn,
+            "wake",
+            format!("workflows:wake last ran at {last}: check the scheduler."),
+        )
+    } else {
+        DoctorFinding::new(DoctorLevel::Ok, "wake", last)
+    })
+}
+
+fn minutes_ago(minutes: i64) -> Timestamp {
+    now()
+        .saturating_sub(laravel::time::SignedDuration::from_secs(minutes * 60))
+        .unwrap_or_else(|_| now())
+}
+
+async fn catalogue_findings() -> Vec<DoctorFinding> {
+    let types = catalogue().await.all();
+    let mut findings = vec![DoctorFinding::new(
+        DoctorLevel::Ok,
+        "step types",
+        types.len().to_string(),
+    )];
+    for step in types {
+        if let Err(error) = crate::schema::assert_supported(&step.config_schema(), &step.key()) {
+            findings.push(DoctorFinding::new(
+                DoctorLevel::Fail,
+                "config schema",
+                error.to_string(),
+            ));
+        }
+    }
+    findings
+}
+
+async fn versions(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
+    let mut findings = Vec::new();
+    let catalogue = catalogue().await;
+    let calendars = crate::registry::calendars().await;
+    let definitions = WorkflowDefinition::query()
+        .filter(WorkflowDefinition::status.eq(DefinitionStatus::Active))
+        .filter(WorkflowDefinition::deleted_at.is_null())
+        .order_by(WorkflowDefinition::id.asc())
+        .get()
+        .await?;
+    for definition in definitions {
+        let Some(version_id) = definition.current_version_id else {
+            continue;
+        };
+        let Some(version) = WorkflowVersion::query()
+            .filter(WorkflowVersion::id.eq(version_id))
+            .first()
+            .await?
+        else {
+            continue;
+        };
+        if version.status != VersionStatus::Published {
+            continue;
+        }
+        let owner = definition.owner();
+        for node in version.parsed_graph().nodes {
+            if let Some(package) = catalogue.missing_adapter(&node.kind).await {
+                findings.push(DoctorFinding::new(
+                    DoctorLevel::Fail,
+                    "adapter",
+                    format!("[{}] uses {}, which needs {package}.", definition.key, node.kind),
+                ));
+            } else if !catalogue.has(&node.kind) {
+                findings.push(DoctorFinding::new(
+                    DoctorLevel::Fail,
+                    "step types",
+                    format!(
+                        "[{}] uses the step type {}, which is no longer registered.",
+                        definition.key, node.kind
+                    ),
+                ));
+            }
+        }
+        let trigger = version.trigger.as_object().cloned().unwrap_or_default();
+        if version.trigger_type == TriggerType::Webhook && crate::engine::webhooks::endpoint_of(&trigger).is_some() {
+            if !crate::bridges::available("webhooks") {
+                findings.push(DoctorFinding::new(
+                    DoctorLevel::Fail,
+                    "adapter",
+                    format!(
+                        "[{}] starts from a webhook endpoint, which needs webhooks-for-rust-laravel.",
+                        definition.key
+                    ),
+                ));
+            } else if config.webhooks_handler.0.is_none() {
+                findings.push(DoctorFinding::new(
+                    DoctorLevel::Warn,
+                    "webhooks",
+                    format!(
+                        "[{}] starts from a webhook endpoint, but the workflows handler alias is off: its handler must call workflows().triggers().delivery().",
+                        definition.key
+                    ),
+                ));
+            }
+        }
+        if let Some(calendar) = version.settings_map().get("calendar").and_then(Value::as_str)
+            && !calendars.has(calendar, owner.as_ref()).await
+        {
+            findings.push(DoctorFinding::new(
+                DoctorLevel::Fail,
+                "calendar",
+                format!("[{}] uses the missing calendar {calendar}.", definition.key),
+            ));
+        }
+    }
+    Ok(findings)
+}
+
+async fn events() -> Vec<DoctorFinding> {
+    crate::registry::instance::<EventMappings>()
+        .await
+        .duplicates()
+        .into_iter()
+        .map(|event| {
+            DoctorFinding::new(
+                DoctorLevel::Warn,
+                "events",
+                format!("{event} is mapped more than once: every mapping emits."),
+            )
+        })
+        .collect()
+}
+
+async fn stuck(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
+    let before = config.engine_lease.before(now());
+    let busy: Vec<i64> = StepRun::query()
+        .filter(StepRun::status.is_in([StepRunStatus::Queued, StepRunStatus::Running]))
+        .pluck(StepRun::instance_id)
+        .await?;
+    let waiting: Vec<i64> = WorkflowWait::query()
+        .filter(WorkflowWait::status.eq(WaitStatus::Pending))
+        .pluck(WorkflowWait::instance_id)
+        .await?;
+    let count = WorkflowInstance::query()
+        .filter(WorkflowInstance::status.eq(InstanceStatus::Running))
+        .filter(WorkflowInstance::updated_at.lt(before))
+        .filter(WorkflowInstance::id.is_not_in(busy))
+        .filter(WorkflowInstance::id.is_not_in(waiting))
+        .count()
+        .await?;
+    Ok(if count == 0 {
+        Vec::new()
+    } else {
+        vec![DoctorFinding::new(
+            DoctorLevel::Warn,
+            "stuck",
+            format!(
+                "{count} running instance(s) have nothing queued, running or waiting: inspect them with workflows:show."
+            ),
+        )]
+    })
+}
+
+async fn backlog() -> Result<Vec<DoctorFinding>> {
+    let before = minutes_ago(5);
+    let waits = WorkflowWait::query()
+        .filter(WorkflowWait::status.eq(WaitStatus::Pending))
+        .filter(WorkflowWait::due_at.is_not_null())
+        .filter(WorkflowWait::due_at.lt(before))
+        .count()
+        .await?;
+    let escalations = WorkflowEscalation::query()
+        .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
+        .filter(WorkflowEscalation::due_at.lt(before))
+        .count()
+        .await?;
+    let count = waits + escalations;
+    Ok(if count == 0 {
+        Vec::new()
+    } else {
+        vec![DoctorFinding::new(
+            DoctorLevel::Warn,
+            "wake backlog",
+            format!(
+                "{count} wait(s) or escalation(s) are overdue by more than five minutes: check that workflows:wake runs every minute."
+            ),
+        )]
+    })
+}
+
+async fn failures() -> Result<DoctorFinding> {
+    let since = minutes_ago(24 * 60);
+    let count = WorkflowInstance::query()
+        .filter(WorkflowInstance::status.eq(InstanceStatus::Failed))
+        .filter(WorkflowInstance::ended_at.gt(since))
+        .count()
+        .await?;
+    Ok(DoctorFinding::new(
+        DoctorLevel::Ok,
+        "failures",
+        format!("{count} instance(s) failed in the last 24 hours."),
+    ))
+}

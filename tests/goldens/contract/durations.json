@@ -1,0 +1,74 @@
+{
+    "from": "2026-10-24T20:00:00+00:00",
+    "timezone": "Europe/Bratislava",
+    "vectors": [
+        {
+            "value": "PT90M",
+            "valid": true,
+            "at": "2026-10-24T21:30:00+00:00"
+        },
+        {
+            "value": "P1D",
+            "valid": true,
+            "at": "2026-10-25T21:00:00+00:00"
+        },
+        {
+            "value": "P1M",
+            "valid": true,
+            "at": "2026-11-24T21:00:00+00:00"
+        },
+        {
+            "value": "bad",
+            "valid": false,
+            "at": null
+        },
+        {
+            "value": {
+                "amount": 2,
+                "unit": "hours"
+            },
+            "valid": true,
+            "at": "2026-10-24T22:00:00+00:00"
+        },
+        {
+            "value": {
+                "amount": 1,
+                "unit": "days"
+            },
+            "valid": true,
+            "at": "2026-10-25T21:00:00+00:00"
+        },
+        {
+            "value": {
+                "amount": 1,
+                "unit": "months"
+            },
+            "valid": true,
+            "at": "2026-11-24T21:00:00+00:00"
+        },
+        {
+            "value": {
+                "amount": 2,
+                "unit": "business_days"
+            },
+            "valid": true,
+            "at": "2026-10-27T21:00:00+00:00"
+        },
+        {
+            "value": {
+                "amount": 3,
+                "unit": "business_hours"
+            },
+            "valid": true,
+            "at": "2026-10-26T02:00:00+00:00"
+        },
+        {
+            "value": {
+                "amount": 1,
+                "unit": "fortnights"
+            },
+            "valid": false,
+            "at": null
+        }
+    ]
+}

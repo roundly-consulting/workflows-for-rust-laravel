@@ -1,31 +1,56 @@
 [package]
-name = "package-template-for-rust-laravel"
+name = "workflows-for-rust-laravel"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-description = "Package Template for Laravel Rust."
+description = "Durable, versioned workflows for Laravel Rust: JSON graphs run step by step on queues, with triggers, conditions, approvals, waits, business-time delays, escalations, retries, dry runs and templates."
 license = "MIT"
 authors = ["Andrej Mihaliak <andrej@mihaliak.com>"]
-repository = "https://github.com/roundly-consulting/package-template-for-rust-laravel"
-homepage = "https://roundly-consulting.com/open-source/docs/package-template-for-rust-laravel"
-documentation = "https://docs.rs/package-template-for-rust-laravel"
+repository = "https://github.com/roundly-consulting/workflows-for-rust-laravel"
+homepage = "https://roundly-consulting.com/open-source/docs/workflows-for-rust-laravel"
+documentation = "https://docs.rs/workflows-for-rust-laravel"
 readme = "README.md"
-keywords = ["laravel", "laravel-rust"]
-categories = ["web-programming"]
-include = ["src/**", "resources/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
+keywords = ["laravel", "laravel-rust", "workflow", "automation", "state-machine"]
+categories = ["web-programming", "database"]
+include = ["src/**", "resources/**", "database/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
 
-# A crate with models and migrations adds the driver passthrough features and docs.rs metadata
-# (see the rust-laravel-package-developer skill, "Cargo.toml"), sets FEATURES: sqlite in both
-# workflows, and uncomments the PostgreSQL leg in run-tests.yml.
+[features]
+sqlite = ["laravel-rust/database-sqlite", "package-toolkit-for-rust-laravel/sqlite", "approvals-for-rust-laravel?/sqlite", "forms-for-rust-laravel?/sqlite", "lifecycle-for-rust-laravel?/sqlite", "notifications-for-rust-laravel?/sqlite", "opening-hours-for-rust-laravel?/sqlite", "teams-for-rust-laravel?/sqlite", "webhooks-for-rust-laravel?/sqlite"]
+postgres = ["laravel-rust/database-postgres", "package-toolkit-for-rust-laravel/postgres", "approvals-for-rust-laravel?/postgres", "forms-for-rust-laravel?/postgres", "lifecycle-for-rust-laravel?/postgres", "notifications-for-rust-laravel?/postgres", "opening-hours-for-rust-laravel?/postgres", "teams-for-rust-laravel?/postgres", "webhooks-for-rust-laravel?/postgres"]
+mysql = ["laravel-rust/database-mysql", "package-toolkit-for-rust-laravel/mysql", "approvals-for-rust-laravel?/mysql", "forms-for-rust-laravel?/mysql", "lifecycle-for-rust-laravel?/mysql", "notifications-for-rust-laravel?/mysql", "opening-hours-for-rust-laravel?/mysql", "teams-for-rust-laravel?/mysql", "webhooks-for-rust-laravel?/mysql"]
+approvals = ["dep:approvals-for-rust-laravel"]
+forms = ["dep:forms-for-rust-laravel"]
+lifecycle = ["dep:lifecycle-for-rust-laravel"]
+notifications = ["dep:notifications-for-rust-laravel"]
+opening-hours = ["dep:opening-hours-for-rust-laravel"]
+teams = ["dep:teams-for-rust-laravel"]
+webhooks = ["dep:webhooks-for-rust-laravel"]
+
+[package.metadata.docs.rs]
+features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel" }
+laravel-rust = { version = "0.2", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
+enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
+crypto-for-rust-laravel = { version = "0.1", path = "../crypto-for-rust-laravel" }
+approvals-for-rust-laravel = { version = "0.1", path = "../approvals-for-rust-laravel", optional = true }
+forms-for-rust-laravel = { version = "0.1", path = "../forms-for-rust-laravel", optional = true }
+lifecycle-for-rust-laravel = { version = "0.1", path = "../lifecycle-for-rust-laravel", optional = true }
+notifications-for-rust-laravel = { version = "0.1", path = "../notifications-for-rust-laravel", optional = true }
+opening-hours-for-rust-laravel = { version = "0.1", path = "../opening-hours-for-rust-laravel", optional = true }
+teams-for-rust-laravel = { version = "0.1", path = "../teams-for-rust-laravel", optional = true }
+webhooks-for-rust-laravel = { version = "0.1", path = "../webhooks-for-rust-laravel", optional = true }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+regex = "1"
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
 
 [dev-dependencies]
-laravel-rust = { version = "0.2", default-features = false }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel" }
+laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]

@@ -1,0 +1,25 @@
+{
+    "types": {
+        "string": "Text",
+        "text": "Dlhý text",
+        "integer": "Celé číslo",
+        "decimal": "Desatinné číslo",
+        "boolean": "Áno / nie",
+        "date": "Dátum",
+        "datetime": "Dátum a čas",
+        "enum": "Výber",
+        "party": "Osoba",
+        "list": "Zoznam"
+    },
+    "operators": {
+        "equals": "rovná sa",
+        "in": "je jedným z",
+        "gt": "väčšie ako",
+        "lt": "menšie ako",
+        "between": "medzi",
+        "empty": "je prázdne",
+        "contains": "obsahuje",
+        "before": "pred",
+        "after": "po"
+    }
+}

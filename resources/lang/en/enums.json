@@ -1,0 +1,183 @@
+{
+    "definition_status": {
+        "draft": "Draft",
+        "active": "Active",
+        "retired": "Retired"
+    },
+    "version_status": {
+        "draft": "Draft",
+        "published": "Published",
+        "superseded": "Superseded"
+    },
+    "instance_status": {
+        "running": "Running",
+        "waiting": "Waiting",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+    },
+    "step_run_status": {
+        "queued": "Queued",
+        "running": "Running",
+        "waiting": "Waiting",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+    },
+    "wait_kind": {
+        "timer": "Timer",
+        "event": "Event",
+        "condition": "Condition",
+        "retry": "Retry",
+        "timeout": "Timeout"
+    },
+    "wait_status": {
+        "pending": "Pending",
+        "claimed": "Claimed",
+        "fired": "Fired",
+        "cancelled": "Cancelled"
+    },
+    "escalation_status": {
+        "pending": "Pending",
+        "claimed": "Claimed",
+        "fired": "Fired",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+    },
+    "actor_mode": {
+        "system": "System",
+        "on_behalf_of": "On behalf of the triggering user"
+    },
+    "trigger_type": {
+        "manual": "Manual",
+        "event": "App event",
+        "schedule": "Schedule",
+        "webhook": "Webhook"
+    },
+    "field_type": {
+        "string": "Text",
+        "text": "Long text",
+        "integer": "Integer",
+        "decimal": "Decimal",
+        "boolean": "Yes / no",
+        "date": "Date",
+        "datetime": "Date and time",
+        "enum": "Choice",
+        "party": "Person",
+        "list": "List"
+    },
+    "severity": {
+        "error": "Error",
+        "warning": "Warning"
+    },
+    "condition_operator": {
+        "equals": "equals",
+        "in": "is one of",
+        "gt": "greater than",
+        "lt": "less than",
+        "between": "between",
+        "empty": "is empty",
+        "contains": "contains",
+        "before": "before",
+        "after": "after"
+    },
+    "duration_unit": {
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days",
+        "weeks": "Weeks",
+        "months": "Months",
+        "business_minutes": "Business minutes",
+        "business_hours": "Business hours",
+        "business_days": "Business days"
+    },
+    "signal_kind": {
+        "timer": "Timer",
+        "event": "Event",
+        "condition": "Condition",
+        "probe": "Probe",
+        "retry": "Retry",
+        "timeout": "Timeout"
+    },
+    "workflow_operation": {
+        "create_definition": "Create definition",
+        "restore_definition": "Restore definition",
+        "edit": "Edit",
+        "discard_draft": "Discard draft",
+        "publish": "Publish",
+        "retire": "Retire",
+        "activate": "Activate",
+        "resolve_flag": "Resolve flag",
+        "import": "Import",
+        "start": "Start",
+        "emit": "Emit",
+        "signal": "Signal",
+        "webhook": "Webhook",
+        "retry": "Retry",
+        "cancel": "Cancel",
+        "touch": "Touch",
+        "wake": "Wake",
+        "prune": "Prune",
+        "dry_run": "Dry run",
+        "sync": "Sync",
+        "rotate_webhook": "Rotate webhook"
+    },
+    "validation_code": {
+        "invalid_schema_version": "Invalid schema version",
+        "invalid_structure": "Invalid structure",
+        "invalid_node_id": "Invalid node id",
+        "duplicate_node": "Duplicate node",
+        "dangling_edge": "Dangling edge",
+        "graph_too_large": "Graph too large",
+        "unknown_node_type": "Unknown node type",
+        "adapter_missing": "Adapter missing",
+        "invalid_config": "Invalid config",
+        "trigger_count": "Trigger count",
+        "no_end": "No end",
+        "trigger_has_incoming": "Trigger has incoming",
+        "end_has_outgoing": "End has outgoing",
+        "missing_outcome": "Missing outcome",
+        "unknown_outcome": "Unknown outcome",
+        "duplicate_outcome": "Duplicate outcome",
+        "outcome_label_required": "Outcome label required",
+        "unreachable_node": "Unreachable node",
+        "cycle_without_breaker": "Cycle without breaker",
+        "unknown_field": "Unknown field",
+        "operator_not_allowed": "Operator not allowed",
+        "invalid_value": "Invalid value",
+        "unknown_input": "Unknown input",
+        "invalid_reference": "Invalid reference",
+        "field_not_writable": "Field not writable",
+        "subject_owner_unresolvable": "Subject owner unresolvable",
+        "unknown_subject_type": "Unknown subject type",
+        "actor_requires_user": "Actor requires user",
+        "unresolved_import_reference": "Unresolved import reference",
+        "unknown_definition": "Unknown definition",
+        "child_trigger_not_manual": "Child trigger not manual",
+        "missing_child_input": "Missing child input",
+        "self_start": "Self start",
+        "unknown_calendar": "Unknown calendar",
+        "roles_unavailable": "Roles unavailable",
+        "invalid_cron": "Invalid cron",
+        "condition_too_complex": "Condition too complex",
+        "unknown_transition": "Unknown transition",
+        "unknown_notification_type": "Unknown notification type",
+        "unknown_form": "Unknown form",
+        "unknown_webhook_event": "Unknown webhook event",
+        "webhook_endpoint_taken": "Webhook endpoint taken",
+        "approvers_excluded": "Every approver excluded"
+    },
+    "doctor_level": {
+        "ok": "OK",
+        "warn": "Warning",
+        "fail": "Failure"
+    },
+    "sync_status": {
+        "created": "Created",
+        "drafted": "Drafted",
+        "published": "Published",
+        "unchanged": "Unchanged",
+        "invalid": "Invalid",
+        "failed": "Failed"
+    }
+}

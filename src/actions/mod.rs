@@ -1,6 +1,9 @@
-//! The package's use cases. The manager calls them; call them directly when you need one
-//! without the container.
+//! The use cases. The manager reaches every public one.
 
-mod greet;
-
-pub use greet::Greet;
+pub mod definitions;
+pub mod dry_run;
+pub mod instances;
+pub mod maintenance;
+pub mod owners;
+pub mod versions;
+pub mod wake;
