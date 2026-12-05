@@ -24,3 +24,21 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
   `opening-hours`, `teams` and `webhooks`.
 - English and Slovak translations.
 
+
+### Fixed (dual review before the first release)
+
+- Graph durations never panic: each part is capped at 100 000, and a result past the representable
+  dates is the far future, never "now". Retry backoff values are capped at 30 days.
+- Each attempt is bounded at the engine lease − 30 s; `once()` commits its effect and ledger row
+  together; the wake and maintenance sweeps no longer bind one parameter per row.
+- Signals resolve the subject's owner and never deliver an internal `@` key; an event claimed before
+  a timeout wins, and one claimed during an attempt moves to its retry.
+- Trashed instances, step runs, definitions, subjects, users, teams, memberships and approval rounds
+  are skipped as PHP's `SoftDeletes` scope skips them; a gone team owner fails closed.
+- After-commit listener failures (host listeners, lifecycle emits, approval signals, subject deletes)
+  are reported, never returned for work that committed.
+- Validation returns `Result` and surfaces resolver errors; lookup failures (teams, opening hours,
+  membership) retry instead of failing for good.
+- Canonical JSON, URL and e-mail rules, paths, `contains` and zone names match PHP; the webhook route
+  never leaks a database error; the doctor gains the cache, schema, condition-wait, owner-key-type
+  and webhook-route checks; `WorkflowInstance::path()`; `map_exceptions` on the provider.

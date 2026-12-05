@@ -28,12 +28,14 @@ published. Same tables, graph format and rules as its PHP twin,
 
 ## Installation
 
-Requires Rust 1.99, Laravel Rust 0.2 and a MySQL or PostgreSQL database. Pick your driver, plus
-`approvals` for the approval step below:
+Requires Rust 1.99, Laravel Rust 0.2 and a MySQL or PostgreSQL database.
 
 ```bash
-cargo add workflows-for-rust-laravel --features postgres,approvals   # or mysql
+cargo add workflows-for-rust-laravel
 ```
+
+Your app's own Laravel Rust database driver completes the build. The approval step below comes
+with the `approvals` feature (`cargo add workflows-for-rust-laravel -F approvals`).
 
 Delays, timeouts, retries, escalations and schedules wake on the scheduler, so run
 `laravel workflows:wake` every minute.
