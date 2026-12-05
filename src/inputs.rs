@@ -81,13 +81,24 @@ fn is_numeric(value: &Value) -> bool {
     }
 }
 
+/// Laravel `validateDate`: a string or number `strtotime` reads and `checkdate` accepts.
 fn is_date(value: &Value) -> bool {
-    match value {
-        Value::String(text) => {
-            crate::values::date(value, &laravel::time::tz::TimeZone::UTC).is_some() && !text.trim().is_empty()
-        }
-        _ => false,
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => crate::php::number_string(number),
+        _ => return false,
+    };
+    if text.trim().is_empty() {
+        return false;
     }
+    compact_date(&text) || crate::values::date(&Value::String(text), &laravel::time::tz::TimeZone::UTC).is_some()
+}
+
+/// `YYYYMMDD`, a `strtotime` format of its own.
+fn compact_date(text: &str) -> bool {
+    text.len() == 8
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && laravel::time::civil::Date::strptime("%Y%m%d", text).is_ok()
 }
 
 fn size(value: &Value, numeric: bool) -> f64 {
@@ -101,10 +112,13 @@ fn size(value: &Value, numeric: bool) -> f64 {
     }
 }
 
-fn kind_of(value: &Value) -> &'static str {
-    match value {
-        Value::Array(_) | Value::Object(_) => "array",
-        _ => "string",
+/// The attribute type a size message names (Laravel `getAttributeType`): by the rules, never by
+/// the value.
+fn kind_of(rules: &[Rule]) -> &'static str {
+    if rules.iter().any(|rule| matches!(rule, Rule::Kind("array"))) {
+        "array"
+    } else {
+        "string"
     }
 }
 
@@ -261,33 +275,63 @@ async fn check(name: &str, value: Option<&Value>, rules: &[Rule], numeric: bool)
                 (!ok).then(|| line("The :attribute field must be a valid URL.", name, &[]))
             }
             #[allow(clippy::cast_precision_loss)]
-            Rule::Max(max) => {
-                let numeric = numeric && is_numeric(value);
-                (size(value, numeric) > *max as f64).then(|| {
-                    let template = match (numeric, kind_of(value)) {
-                        (true, _) => "The :attribute field must not be greater than :max.",
-                        (false, "array") => "The :attribute field must not have more than :max items.",
-                        _ => "The :attribute field must not be greater than :max characters.",
-                    };
-                    line(template, name, &[("max", max.to_string())])
-                })
-            }
+            Rule::Max(max) => (size(value, numeric && is_numeric(value)) > *max as f64).then(|| {
+                let template = match (numeric, kind_of(rules)) {
+                    (true, _) => "The :attribute field must not be greater than :max.",
+                    (false, "array") => "The :attribute field must not have more than :max items.",
+                    _ => "The :attribute field must not be greater than :max characters.",
+                };
+                line(template, name, &[("max", max.to_string())])
+            }),
             #[allow(clippy::cast_precision_loss)]
-            Rule::Min(min) => {
-                let numeric = numeric && is_numeric(value);
-                (size(value, numeric) < *min as f64).then(|| {
-                    let template = match (numeric, kind_of(value)) {
-                        (true, _) => "The :attribute field must be at least :min.",
-                        (false, "array") => "The :attribute field must have at least :min items.",
-                        _ => "The :attribute field must be at least :min characters.",
-                    };
-                    line(template, name, &[("min", min.to_string())])
-                })
-            }
+            Rule::Min(min) => (size(value, numeric && is_numeric(value)) < *min as f64).then(|| {
+                let template = match (numeric, kind_of(rules)) {
+                    (true, _) => "The :attribute field must be at least :min.",
+                    (false, "array") => "The :attribute field must have at least :min items.",
+                    _ => "The :attribute field must be at least :min characters.",
+                };
+                line(template, name, &[("min", min.to_string())])
+            }),
         };
         if let Some(message) = failed {
             messages.push(message);
         }
     }
     Ok(messages)
+}
+
+/// The PHP twin's validator, pinned by `trigger-inputs.json`.
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value};
+
+    use crate::error::WorkflowsError;
+
+    #[test]
+    fn validation_matches_the_php_twin() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/goldens/contract/trigger-inputs.json"
+        );
+        let golden: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("golden")).expect("json");
+        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("runtime");
+        let vectors = golden["vectors"].as_array().expect("vectors");
+        assert_eq!(vectors.len(), 11);
+        for vector in vectors {
+            let input: Map<String, Value> = vector["input"].as_object().cloned().unwrap_or_default();
+            let actual = match runtime.block_on(super::validate(&golden["trigger"], &input)) {
+                Ok(validated) => (Value::Object(validated), Value::Null),
+                Err(WorkflowsError::InvalidTriggerInput { errors }) => {
+                    (Value::Null, serde_json::to_value(errors).expect("errors"))
+                }
+                Err(other) => panic!("{other}"),
+            };
+            assert_eq!(
+                actual,
+                (vector["validated"].clone(), vector["errors"].clone()),
+                "{}",
+                vector["input"]
+            );
+        }
+    }
 }

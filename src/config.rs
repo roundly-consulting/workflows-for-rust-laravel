@@ -326,7 +326,7 @@ impl WorkflowsConfig {
                 "a number between 0.0 and 1.0",
             ));
         }
-        let prefix = Regex::new(r"^x-[a-z0-9-]*-$").ok();
+        let prefix = Regex::new(r"^x-[a-z0-9]+(?:-[a-z0-9]+)*-$").ok();
         for value in self.extension_prefixes() {
             if !prefix.as_ref().is_some_and(|pattern| pattern.is_match(&value)) {
                 return Err(ConfigError::invalid(

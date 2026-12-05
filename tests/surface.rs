@@ -272,17 +272,20 @@ async fn resources_render_without_class_names(app: Application) -> laravel::Resu
 #[laravel::test(app = common::create)]
 async fn the_fake_records_operations_and_passes_models_through(app: Application) -> laravel::Result<()> {
     freeze(&app);
+    published("flow", common::simple(), None, Some("document")).await?;
     let fake = Arc::new(WorkflowsFake::new());
     app.swap_as(fake.clone() as Arc<dyn WorkflowsApi>);
     fake.assert_nothing_recorded();
     let doc = document(None).await?;
     let workflows = workflows().await;
-    workflows
+    let stand_in = workflows
         .definitions()
         .create("flow", "Flow", Some("document".into()), None)
         .await?;
+    assert_eq!(stand_in.id, 0);
     workflows.definition("flow", None).edit(common::simple(), None).await?;
     workflows.definition("flow", None).publish(None).await?;
+    assert_eq!(workflows.definition("flow", None).versions().await?.len(), 1);
     fake.assert_created("flow");
     fake.assert_edited("flow", None);
     fake.assert_published("flow");

@@ -601,3 +601,368 @@ pub(crate) async fn validate_parties(
     }
     errors
 }
+
+/// The PHP twin's `EvaluatorTest` (party reads of host models live in the feature tests).
+#[cfg(test)]
+#[allow(clippy::needless_pass_by_value)] // `json!` literals at the call sites
+mod tests {
+    use std::cmp::Ordering;
+    use std::collections::BTreeMap;
+
+    use package_toolkit_for_rust_laravel::reference::ModelRef;
+    use serde_json::{Map, Value, json};
+
+    use super::{compare, evaluate};
+    use crate::enums::FieldType;
+    use crate::values::{Resolved, ValueScope};
+
+    fn scope(input: Value, types: &[(&str, FieldType)], trigger: Value, timezone: &str) -> ValueScope {
+        let mut scope = ValueScope::empty("2026-11-09T10:00:00Z".parse().expect("now"), timezone);
+        scope.input = crate::php::map(Some(&input));
+        scope.trigger = crate::php::map(Some(&trigger));
+        scope.input_types = types
+            .iter()
+            .map(|(name, kind)| ((*name).to_owned(), *kind))
+            .collect::<BTreeMap<_, _>>();
+        scope
+    }
+
+    fn on(field: &str, op: &str, value: Value) -> Value {
+        json!({"field": field, "op": op, "value": value})
+    }
+
+    fn holds(condition: &Value, scope: &ValueScope) -> bool {
+        let condition: Map<String, Value> = condition.as_object().cloned().unwrap_or_default();
+        futures_lite(evaluate(&condition, scope))
+    }
+
+    fn futures_lite<T>(future: impl std::future::Future<Output = crate::error::Result<T>>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime")
+            .block_on(future)
+            .expect("evaluates")
+    }
+
+    fn numbers() -> ValueScope {
+        scope(json!({"n": 5}), &[("n", FieldType::Integer)], json!({}), "UTC")
+    }
+
+    #[test]
+    fn needs_every_child_of_all_and_one_child_of_any() {
+        let cases = [
+            (
+                json!({"all": [on("input.n", "gt", json!(1)), on("input.n", "gt", json!(9))]}),
+                false,
+            ),
+            (
+                json!({"all": [on("input.n", "gt", json!(1)), on("input.n", "lt", json!(9))]}),
+                true,
+            ),
+            (json!({"any": [on("input.n", "gt", json!(1))]}), true),
+            (
+                json!({"any": [on("input.n", "gt", json!(9)), on("input.n", "gt", json!(1))]}),
+                true,
+            ),
+            (json!({"any": [on("input.n", "gt", json!(9))]}), false),
+            (
+                json!({"any": [on("input.n", "gt", json!(9))], "field": "input.n", "op": "equals", "value": 5}),
+                false,
+            ),
+            (json!({"any": {"a": on("input.n", "gt", json!(1))}}), true),
+            (json!({"all": "junk"}), true),
+            (json!({"not": on("input.n", "gt", json!(9))}), true),
+            (json!({"not": []}), true),
+            (json!({"not": "x"}), false),
+        ];
+        for (condition, expected) in cases {
+            assert_eq!(holds(&condition, &numbers()), expected, "{condition}");
+        }
+    }
+
+    #[test]
+    fn is_false_for_a_clause_it_cannot_read() {
+        let scope = scope(
+            json!({"s": "abc", "amount": null}),
+            &[("amount", FieldType::Decimal)],
+            json!({}),
+            "UTC",
+        );
+        for clause in [
+            json!({"field": 5, "op": "equals", "value": 5}),
+            on("input.s", "resembles", json!("abc")),
+            on("input.amount", "equals", json!(0)),
+        ] {
+            assert!(!holds(&clause, &scope), "{clause}");
+        }
+    }
+
+    #[test]
+    fn compares_numbers_by_the_declared_field_type() {
+        let cases = [
+            (on("input.n", "lt", json!(9)), true),
+            (on("input.n", "lt", json!(5)), false),
+            (on("input.n", "in", json!([3])), false),
+            (on("input.n", "in", json!([3, 5])), true),
+            (on("input.n", "in", json!({"a": 5})), true),
+            (on("input.n", "in", json!(5)), false),
+            (on("input.n", "between", json!([1, 9])), true),
+            (on("input.n", "between", json!([1, 5])), true),
+            (on("input.n", "between", json!([5, 9])), true),
+            (on("input.n", "between", json!([6, 9])), false),
+            (on("input.n", "between", json!([1, 4])), false),
+            (on("input.n", "between", json!(["abc", 9])), false),
+            (on("input.n", "between", json!([1, "abc"])), false),
+            (on("input.n", "between", json!([1])), false),
+            (on("input.n", "gt", json!({"ref": "input.missing"})), false),
+            (on("input.n", "before", json!(9)), false),
+        ];
+        for (clause, expected) in cases {
+            assert_eq!(holds(&clause, &numbers()), expected, "{clause}");
+        }
+    }
+
+    #[test]
+    fn returns_none_for_values_it_cannot_compare() {
+        let scope = numbers();
+        let model = Resolved::Model(ModelRef::new("user", 1_i64));
+        let cases = [
+            (Resolved::Json(json!(5)), Resolved::Null, Some(FieldType::Integer)),
+            (
+                Resolved::Json(json!(5)),
+                Resolved::Json(json!(5)),
+                Some(FieldType::Party),
+            ),
+            (Resolved::Json(json!(true)), Resolved::Json(json!("1")), None),
+            (Resolved::Json(json!(true)), Resolved::Json(json!(false)), None),
+            (Resolved::Json(json!([1])), Resolved::Json(json!("a")), None),
+            (
+                Resolved::Json(json!(true)),
+                Resolved::Json(json!(false)),
+                Some(FieldType::Boolean),
+            ),
+            (
+                model,
+                Resolved::Json(json!({"kind": "triggered_by"})),
+                Some(FieldType::Party),
+            ),
+        ];
+        for (left, right, kind) in cases {
+            assert_eq!(compare(&left, &right, kind, &scope), None, "{left:?} {right:?}");
+        }
+        assert_eq!(
+            compare(
+                &Resolved::Json(json!(true)),
+                &Resolved::Json(json!(true)),
+                Some(FieldType::Boolean),
+                &scope
+            ),
+            Some(Ordering::Equal)
+        );
+    }
+
+    #[test]
+    fn compares_scalars_without_a_declared_type() {
+        let scope = numbers();
+        let cases = [
+            (json!("10"), json!("9"), Ordering::Greater),
+            (json!("9"), json!("10"), Ordering::Less),
+            (json!("abc"), json!("5"), Ordering::Greater),
+            (json!(5), json!("abc"), Ordering::Less),
+            (json!("abc"), json!(5), Ordering::Greater),
+            (json!(true), json!(true), Ordering::Equal),
+        ];
+        for (left, right, expected) in cases {
+            assert_eq!(
+                compare(
+                    &Resolved::Json(left.clone()),
+                    &Resolved::Json(right.clone()),
+                    None,
+                    &scope
+                ),
+                Some(expected),
+                "{left} {right}"
+            );
+        }
+    }
+
+    #[test]
+    fn matches_contains_on_lists_and_strings() {
+        let cases = [
+            (json!([1, 2]), json!(2), false, true),
+            (json!([1, 2]), json!("2"), false, true),
+            (json!([1, 2]), json!(3), false, false),
+            (json!([null]), json!(""), false, false),
+            (json!("Room 101"), json!(101), false, true),
+            (json!("Room 101"), json!(1), true, true),
+            (json!("Room 101"), json!("hall"), true, false),
+            (json!("Room"), json!(""), false, false),
+            (json!("Room"), json!(false), false, false),
+            (json!(123), json!("2"), false, false),
+        ];
+        for (left, right, insensitive, expected) in cases {
+            let mut clause = on("trigger.value", "contains", right.clone());
+            if insensitive {
+                clause["case"] = json!("insensitive");
+            }
+            let scope = scope(json!({}), &[], json!({"value": left}), "UTC");
+            assert_eq!(holds(&clause, &scope), expected, "{left} {right}");
+        }
+    }
+
+    #[test]
+    fn compares_parties_by_model_or_key() {
+        let ada = ModelRef::new("user", 1_i64);
+        let eve = ModelRef::new("user", 2_i64);
+        let mut scope = numbers();
+        scope.starter = Some(ada.clone());
+        let party = Some(FieldType::Party);
+        let left = Resolved::Model(ada.clone());
+        assert_eq!(
+            compare(&left, &Resolved::Json(json!(1)), party, &scope),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(
+            compare(&left, &Resolved::Json(json!("1")), party, &scope),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(compare(&left, &Resolved::Json(json!(2)), party, &scope), None);
+        assert_eq!(
+            compare(&left, &Resolved::Model(ada), party, &scope),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(
+            compare(&left, &Resolved::Json(json!({"kind": "triggered_by"})), party, &scope),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(
+            compare(
+                &Resolved::Model(eve),
+                &Resolved::Json(json!({"kind": "triggered_by"})),
+                party,
+                &scope
+            ),
+            None
+        );
+        assert_eq!(
+            compare(
+                &left,
+                &Resolved::Json(json!({"kind": "role", "role": "legal"})),
+                party,
+                &scope
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn compares_dates_as_calendar_days_and_datetimes_as_instants() {
+        let cases = [
+            (
+                on("input.at", "equals", json!("2026-11-09 18:00")),
+                json!("2026-11-09 10:00"),
+                FieldType::Datetime,
+                "UTC",
+                false,
+            ),
+            (
+                on("input.at", "before", json!("2026-11-09 18:00")),
+                json!("2026-11-09 10:00"),
+                FieldType::Datetime,
+                "UTC",
+                true,
+            ),
+            (
+                on("input.at", "after", json!("2026-11-09 18:00")),
+                json!("2026-11-09 10:00"),
+                FieldType::Datetime,
+                "UTC",
+                false,
+            ),
+            (
+                on("input.at", "after", json!("2026-11-09 08:00")),
+                json!("2026-11-09 10:00"),
+                FieldType::Datetime,
+                "UTC",
+                true,
+            ),
+            (
+                on("input.at", "after", json!("2026-11-10")),
+                json!("2026-11-09T23:30:00+00:00"),
+                FieldType::Datetime,
+                "Europe/Bratislava",
+                true,
+            ),
+            (
+                on("input.at", "equals", json!("2026-11-09")),
+                json!("2026-11-09"),
+                FieldType::Date,
+                "UTC",
+                true,
+            ),
+            (
+                on("input.at", "before", json!("2026-11-10")),
+                json!("2026-11-09"),
+                FieldType::Date,
+                "UTC",
+                true,
+            ),
+            (
+                on("input.at", "equals", json!("2026-11-09")),
+                json!("2026-11-10T00:00:00+00:00"),
+                FieldType::Date,
+                "America/New_York",
+                true,
+            ),
+            (
+                on("input.at", "equals", json!(5)),
+                json!("2026-11-09"),
+                FieldType::Date,
+                "UTC",
+                false,
+            ),
+            (
+                on("input.at", "equals", json!("")),
+                json!("2026-11-09"),
+                FieldType::Date,
+                "UTC",
+                false,
+            ),
+            (
+                on("input.at", "between", json!(["2026-11-01", "2026-11-30"])),
+                json!("2026-11-09"),
+                FieldType::Date,
+                "UTC",
+                true,
+            ),
+        ];
+        for (clause, value, kind, zone, expected) in cases {
+            let scope = scope(json!({"at": value}), &[("at", kind)], json!({}), zone);
+            assert_eq!(holds(&clause, &scope), expected, "{clause} {value} {zone}");
+        }
+    }
+
+    #[test]
+    fn infers_the_type_of_a_value_without_a_declared_field() {
+        let scope = scope(
+            json!({}),
+            &[],
+            json!({"value": "abc", "flag": true, "list": [1]}),
+            "UTC",
+        );
+        assert!(holds(&on("trigger.value", "equals", json!("abc")), &scope));
+        assert!(holds(&on("trigger.flag", "equals", json!(true)), &scope));
+        assert!(holds(&on("trigger.list", "contains", json!(1)), &scope));
+        assert!(holds(&on("now", "after", json!("2026-11-08")), &scope));
+        assert!(holds(&json!({"field": "trigger.missing", "op": "empty"}), &scope));
+        assert!(!holds(&on("trigger.missing", "equals", json!(1)), &scope));
+        assert!(!holds(&json!({"field": "trigger.value", "op": "empty"}), &scope));
+        let empty = scope_with_trigger(json!({"s": "", "l": []}));
+        assert!(holds(&json!({"field": "trigger.s", "op": "empty"}), &empty));
+        assert!(holds(&json!({"field": "trigger.l", "op": "empty"}), &empty));
+    }
+
+    fn scope_with_trigger(trigger: Value) -> ValueScope {
+        scope(json!({}), &[], trigger, "UTC")
+    }
+}

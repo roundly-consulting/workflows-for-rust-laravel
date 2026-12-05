@@ -807,7 +807,16 @@ impl WorkflowsApi for WorkflowsFake {
             owner: data.owner.clone(),
             ..RecordedOperation::keyed(WorkflowOperation::CreateDefinition, &data.key)
         });
-        self.real.create_definition(data).await
+        if self.passing() {
+            return self.real.create_definition(data).await;
+        }
+        Ok(stand_in::definition(
+            &data.key,
+            Some(&data.name),
+            data.owner.as_ref(),
+            data.subject_type.as_deref(),
+            data.description.as_deref(),
+        ))
     }
 
     async fn restore_definition(&self, key: String, owner: Option<ModelRef>) -> Result<WorkflowDefinition> {
@@ -815,7 +824,10 @@ impl WorkflowsApi for WorkflowsFake {
             owner: owner.clone(),
             ..RecordedOperation::keyed(WorkflowOperation::RestoreDefinition, &key)
         });
-        self.real.restore_definition(key, owner).await
+        if self.passing() {
+            return self.real.restore_definition(key, owner).await;
+        }
+        Ok(stand_in::definition(&key, None, owner.as_ref(), None, None))
     }
 
     async fn edit(
@@ -828,7 +840,10 @@ impl WorkflowsApi for WorkflowsFake {
             graph: Some(graph.clone()),
             ..RecordedOperation::keyed(WorkflowOperation::Edit, &definition.key)
         });
-        self.real.edit(definition, graph, expected_checksum).await
+        if self.passing() {
+            return self.real.edit(definition, graph, expected_checksum).await;
+        }
+        Ok(stand_in::version(graph))
     }
 
     async fn discard_draft(&self, definition: WorkflowDefinition) -> Result<WorkflowDefinition> {
@@ -836,22 +851,34 @@ impl WorkflowsApi for WorkflowsFake {
             WorkflowOperation::DiscardDraft,
             &definition.key,
         ));
-        self.real.discard_draft(definition).await
+        if self.passing() {
+            return self.real.discard_draft(definition).await;
+        }
+        Ok(stand_in::of(definition))
     }
 
     async fn publish(&self, definition: WorkflowDefinition, by: Option<ModelRef>) -> Result<WorkflowVersion> {
         self.record(RecordedOperation::keyed(WorkflowOperation::Publish, &definition.key));
-        self.real.publish(definition, by).await
+        if self.passing() {
+            return self.real.publish(definition, by).await;
+        }
+        Ok(stand_in::version(stand_in::draft_graph(&definition).await))
     }
 
     async fn retire(&self, definition: WorkflowDefinition) -> Result<WorkflowDefinition> {
         self.record(RecordedOperation::keyed(WorkflowOperation::Retire, &definition.key));
-        self.real.retire(definition).await
+        if self.passing() {
+            return self.real.retire(definition).await;
+        }
+        Ok(stand_in::of(definition))
     }
 
     async fn activate(&self, definition: WorkflowDefinition) -> Result<WorkflowDefinition> {
         self.record(RecordedOperation::keyed(WorkflowOperation::Activate, &definition.key));
-        self.real.activate(definition).await
+        if self.passing() {
+            return self.real.activate(definition).await;
+        }
+        Ok(stand_in::of(definition))
     }
 
     async fn resolve_flag(
@@ -865,7 +892,10 @@ impl WorkflowsApi for WorkflowsFake {
             path: Some(path.clone()),
             ..RecordedOperation::keyed(WorkflowOperation::ResolveFlag, &definition.key)
         });
-        self.real.resolve_flag(definition, node, path).await
+        if self.passing() {
+            return self.real.resolve_flag(definition, node, path).await;
+        }
+        Ok(stand_in::version(stand_in::draft_graph(&definition).await))
     }
 
     async fn rotate_webhook(&self, definition: WorkflowDefinition) -> Result<WorkflowDefinition> {
@@ -873,7 +903,10 @@ impl WorkflowsApi for WorkflowsFake {
             WorkflowOperation::RotateWebhook,
             &definition.key,
         ));
-        self.real.rotate_webhook(definition).await
+        if self.passing() {
+            return self.real.rotate_webhook(definition).await;
+        }
+        Ok(stand_in::of(definition))
     }
 
     async fn sync(&self, path: PathBuf, owner: Option<ModelRef>, publish: bool, dry_run: bool) -> Result<SyncReport> {
@@ -903,7 +936,15 @@ impl WorkflowsApi for WorkflowsFake {
             owner: owner.clone(),
             ..RecordedOperation::keyed(WorkflowOperation::Import, &recorded_key)
         });
-        self.real.import(template, owner, key).await
+        if self.passing() {
+            return self.real.import(template, owner, key).await;
+        }
+        Ok(ImportResult {
+            definition: stand_in::definition(&recorded_key, Some(&template.name), owner.as_ref(), None, None),
+            version: stand_in::version(template.graph),
+            flags: Vec::new(),
+            id_map: std::collections::BTreeMap::new(),
+        })
     }
 
     async fn retry(&self, instance: WorkflowInstance) -> Result<WorkflowInstance> {
@@ -998,5 +1039,92 @@ impl WorkflowsApi for WorkflowsFake {
 
     async fn export_owner(&self, owner: ModelRef) -> Result<OwnerExport> {
         self.real.export_owner(owner).await
+    }
+}
+
+/// What a faked mutation returns (the PHP `StandIns`): unsaved models (`id` 0) carrying what the
+/// call identified. Assert with the fake, never on the database.
+mod stand_in {
+    use package_toolkit_for_rust_laravel::reference::ModelRef;
+    use serde_json::Value;
+
+    use laravel::model::BelongsTo;
+
+    use crate::enums::{ActorMode, DefinitionStatus, TriggerType, VersionStatus};
+    use crate::models::{WorkflowDefinition, WorkflowVersion};
+
+    pub(super) fn definition(
+        key: &str,
+        name: Option<&str>,
+        owner: Option<&ModelRef>,
+        subject_type: Option<&str>,
+        description: Option<&str>,
+    ) -> WorkflowDefinition {
+        WorkflowDefinition {
+            id: 0,
+            key: key.to_owned(),
+            name: name.unwrap_or(key).to_owned(),
+            description: description.map(str::to_owned),
+            owner_type: owner.map(|owner| owner.kind.clone()),
+            owner_id: None,
+            owner_scope: crate::subjects::scope(owner),
+            subject_key: subject_type.map(str::to_owned),
+            status: DefinitionStatus::Draft,
+            current_version_id: None,
+            webhook_id: None,
+            created_at: None,
+            updated_at: None,
+            deleted_at: None,
+            __connection: laravel::model::__Connection::default(),
+        }
+    }
+
+    /// An unsaved copy of a stored definition: nothing changed.
+    pub(super) fn of(definition: WorkflowDefinition) -> WorkflowDefinition {
+        WorkflowDefinition { id: 0, ..definition }
+    }
+
+    pub(super) fn version(graph: Value) -> WorkflowVersion {
+        let settings = graph
+            .get("settings")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        WorkflowVersion {
+            id: 0,
+            definition_id: 0,
+            number: 0,
+            status: VersionStatus::Draft,
+            schema_version: crate::graph::SCHEMA.to_owned(),
+            checksum: crate::graph::checksum(&graph),
+            trigger: Value::Array(Vec::new()),
+            trigger_type: TriggerType::Manual,
+            trigger_key: None,
+            actor_mode: ActorMode::System,
+            settings,
+            graph,
+            review_flags: None,
+            published_at: None,
+            publisher_type: None,
+            publisher_id: None,
+            schedule_cursor_at: None,
+            created_at: None,
+            updated_at: None,
+            deleted_at: None,
+            // What `#[model]` itself fills in for a row without its relation loaded.
+            definition: BelongsTo::__named("WorkflowVersion::definition"),
+            __connection: laravel::model::__Connection::default(),
+        }
+    }
+
+    /// The stored draft's graph (empty without one).
+    pub(super) async fn draft_graph(definition: &WorkflowDefinition) -> Value {
+        crate::models::WorkflowVersion::query()
+            .filter(crate::models::WorkflowVersion::definition_id.eq(definition.id))
+            .filter(crate::models::WorkflowVersion::status.eq(VersionStatus::Draft))
+            .first()
+            .await
+            .ok()
+            .flatten()
+            .map_or_else(|| Value::Array(Vec::new()), |draft| draft.graph)
     }
 }

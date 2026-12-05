@@ -926,7 +926,12 @@ impl GraphBuilder {
     }
 
     /// Sets the retry policy of the last node.
+    ///
+    /// # Panics
+    ///
+    /// When no node was added yet.
     #[must_use]
+    #[track_caller]
     pub fn retry(self, max_attempts: i64, backoff: Option<Vec<i64>>) -> Self {
         let value = match backoff {
             None => json!({"max_attempts": max_attempts}),
@@ -936,9 +941,15 @@ impl GraphBuilder {
     }
 
     /// Adds an escalation level to the last node.
+    ///
+    /// # Panics
+    ///
+    /// When no node was added yet (the PHP `LogicException`: a programming error).
     #[must_use]
+    #[track_caller]
     pub fn escalate(mut self, after: &After, actions: impl IntoIterator<Item = Escalate>) -> Self {
-        if let Some(node) = self.last.and_then(|index| self.nodes.get_mut(index)) {
+        let node = self.last_node("escalate()");
+        {
             let mut levels = node
                 .get("escalations")
                 .and_then(Value::as_array)
@@ -953,8 +964,21 @@ impl GraphBuilder {
         self
     }
 
+    #[track_caller]
+    fn last_node(&mut self, method: &str) -> &mut Map<String, Value> {
+        match self.last.and_then(|index| self.nodes.get_mut(index)) {
+            Some(node) => node,
+            None => panic!("{method} needs a node: add one before calling it."),
+        }
+    }
+
     /// Sets the canvas position of the last node.
+    ///
+    /// # Panics
+    ///
+    /// When no node was added yet.
     #[must_use]
+    #[track_caller]
     pub fn ui(self, x: i64, y: i64, label: Option<&str>) -> Self {
         let value = match label {
             None => json!({"x": x, "y": y}),
@@ -1003,10 +1027,9 @@ impl GraphBuilder {
         Value::Object(graph)
     }
 
+    #[track_caller]
     fn modify(mut self, key: &str, value: Value) -> Self {
-        if let Some(node) = self.last.and_then(|index| self.nodes.get_mut(index)) {
-            node.insert(key.to_owned(), value);
-        }
+        self.last_node(&format!("{key}()")).insert(key.to_owned(), value);
         self
     }
 }

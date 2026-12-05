@@ -1,0 +1,333 @@
+{
+    "trigger": {
+        "trigger": "manual",
+        "inputs": [
+            {
+                "name": "title",
+                "type": "string",
+                "required": true,
+                "rules": [
+                    "max:5"
+                ]
+            },
+            {
+                "name": "count",
+                "type": "integer",
+                "rules": [
+                    "min:2",
+                    "max:9"
+                ]
+            },
+            {
+                "name": "amount",
+                "type": "decimal",
+                "rules": [
+                    "max:10"
+                ]
+            },
+            {
+                "name": "urgent",
+                "type": "boolean"
+            },
+            {
+                "name": "due_on",
+                "type": "date"
+            },
+            {
+                "name": "at",
+                "type": "datetime"
+            },
+            {
+                "name": "tags",
+                "type": "list",
+                "rules": [
+                    "max:2"
+                ]
+            },
+            {
+                "name": "priority",
+                "type": "enum",
+                "options": [
+                    "low",
+                    "high",
+                    3
+                ]
+            },
+            {
+                "name": "level",
+                "type": "string",
+                "options": [
+                    "a",
+                    "b"
+                ]
+            },
+            {
+                "name": "mail",
+                "type": "string",
+                "rules": [
+                    "email",
+                    "regex:/x/"
+                ]
+            },
+            {
+                "name": "site",
+                "type": "string",
+                "rules": [
+                    "url"
+                ]
+            },
+            {
+                "name": "note",
+                "type": "text",
+                "rules": [
+                    "min:3"
+                ]
+            },
+            {
+                "name": "kind",
+                "type": "unknown"
+            },
+            {
+                "type": "string"
+            }
+        ]
+    },
+    "vectors": [
+        {
+            "input": [],
+            "validated": null,
+            "errors": {
+                "title": [
+                    "The title field is required."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok"
+            },
+            "validated": {
+                "title": "Ok"
+            },
+            "errors": null
+        },
+        {
+            "input": {
+                "title": "   "
+            },
+            "validated": null,
+            "errors": {
+                "title": [
+                    "The title field is required."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Too long"
+            },
+            "validated": null,
+            "errors": {
+                "title": [
+                    "The title field must not be greater than 5 characters."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": 12
+            },
+            "validated": null,
+            "errors": {
+                "title": [
+                    "The title field must be a string."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": "5",
+                "amount": "9.5",
+                "urgent": "1",
+                "due_on": "2026-11-09",
+                "at": "2026-11-09 10:00",
+                "tags": [
+                    "a"
+                ],
+                "priority": "low",
+                "level": "a",
+                "mail": "a@b.c",
+                "site": "https://example.com/x",
+                "note": "abc",
+                "kind": "x",
+                "extra": "dropped"
+            },
+            "validated": {
+                "title": "Ok",
+                "count": "5",
+                "amount": "9.5",
+                "urgent": "1",
+                "due_on": "2026-11-09",
+                "at": "2026-11-09 10:00",
+                "tags": [
+                    "a"
+                ],
+                "priority": "low",
+                "level": "a",
+                "mail": "a@b.c",
+                "site": "https://example.com/x",
+                "note": "abc",
+                "kind": "x"
+            },
+            "errors": null
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": 1,
+                "amount": 11,
+                "urgent": "yes",
+                "due_on": "soon",
+                "at": "",
+                "tags": [
+                    "a",
+                    "b",
+                    "c"
+                ],
+                "priority": "mid",
+                "level": "c",
+                "mail": "nope",
+                "site": "example",
+                "note": "ab"
+            },
+            "validated": null,
+            "errors": {
+                "count": [
+                    "The count field must be at least 2."
+                ],
+                "amount": [
+                    "The amount field must not be greater than 10."
+                ],
+                "urgent": [
+                    "The urgent field must be true or false."
+                ],
+                "due_on": [
+                    "The due on field must be a valid date."
+                ],
+                "tags": [
+                    "The tags field must not have more than 2 items."
+                ],
+                "priority": [
+                    "The selected priority is invalid."
+                ],
+                "level": [
+                    "The selected level is invalid."
+                ],
+                "mail": [
+                    "The mail field must be a valid email address."
+                ],
+                "site": [
+                    "The site field must be a valid URL."
+                ],
+                "note": [
+                    "The note field must be at least 3 characters."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": 1.5,
+                "amount": "abc",
+                "urgent": 2,
+                "tags": "a",
+                "priority": 3,
+                "level": [
+                    "a"
+                ],
+                "note": 5
+            },
+            "validated": null,
+            "errors": {
+                "count": [
+                    "The count field must be an integer.",
+                    "The count field must be at least 2."
+                ],
+                "amount": [
+                    "The amount field must be a number."
+                ],
+                "urgent": [
+                    "The urgent field must be true or false."
+                ],
+                "tags": [
+                    "The tags field must be an array."
+                ],
+                "level": [
+                    "The level field must be a string.",
+                    "The selected level is invalid."
+                ],
+                "note": [
+                    "The note field must be a string.",
+                    "The note field must be at least 3 characters."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": "07",
+                "amount": " 1e1",
+                "urgent": false,
+                "priority": "3",
+                "mail": null,
+                "site": "ftp://host:21/p?q#f"
+            },
+            "validated": null,
+            "errors": {
+                "count": [
+                    "The count field must be an integer."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": true,
+                "amount": "0x1A",
+                "urgent": 0,
+                "due_on": 20261109,
+                "note": "  a  "
+            },
+            "validated": null,
+            "errors": {
+                "count": [
+                    "The count field must be at least 2."
+                ],
+                "amount": [
+                    "The amount field must be a number."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": [
+                    "x"
+                ],
+                "count": "+3",
+                "amount": "1_000",
+                "tags": [],
+                "site": "http://[::1]:8080/"
+            },
+            "validated": null,
+            "errors": {
+                "title": [
+                    "The title field must be a string."
+                ],
+                "amount": [
+                    "The amount field must be a number."
+                ]
+            }
+        }
+    ]
+}
