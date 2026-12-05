@@ -23,14 +23,20 @@ fn when(at: Option<Timestamp>) -> String {
     at.map_or_default(stored)
 }
 
-/// The `--owner-type`/`--owner-id` owner: `Err(())` (reported) when the model is gone.
+/// The `--owner-type`/`--owner-id` owner: `Err(())` (reported) when the model is gone or the id is
+/// missing; an id without a type is app-wide, as in PHP.
 async fn owner(
     console: &mut Console,
     kind: Option<String>,
     id: Option<String>,
 ) -> laravel::Result<Result<Option<ModelRef>, ()>> {
-    let (Some(kind), Some(id)) = (kind, id) else {
+    let Some(kind) = kind else {
         return Ok(Ok(None));
+    };
+    // A type without an id names no owner: refuse, as PHP does, rather than act app-wide.
+    let Some(id) = id else {
+        console.error("Owner not found.");
+        return Ok(Err(()));
     };
     let reference = ModelRef::new(
         kind,
@@ -163,11 +169,16 @@ pub async fn validate(
             Ok(template) => template,
             Err(error) => return Ok(failed(console, &error)),
         };
-        let report = api
-            .versions()
-            .validate(template.graph, template.subject_type, owner)
-            .await;
-        return Ok(print(console, &report));
+        return Ok(
+            match api
+                .versions()
+                .validate(template.graph, template.subject_type, owner)
+                .await
+            {
+                Ok(report) => print(console, &report),
+                Err(error) => failed(console, &error),
+            },
+        );
     }
     let Some(key) = key else {
         console.error("Name a definition key or pass --file.");
@@ -179,16 +190,17 @@ pub async fn validate(
         Err(error) => return Ok(failed(console, &error)),
     };
     let current = crate::engine::definitions::current_version(&model).await?;
-    let report = match current {
+    let validated = match current {
         Some(version) if !draft => {
             api.versions()
                 .validate(version.graph, model.subject_key.clone(), owner)
                 .await
         }
-        _ => match handle.validate().await {
-            Ok(report) => report,
-            Err(error) => return Ok(failed(console, &error)),
-        },
+        _ => handle.validate().await,
+    };
+    let report = match validated {
+        Ok(report) => report,
+        Err(error) => return Ok(failed(console, &error)),
     };
     Ok(print(console, &report))
 }

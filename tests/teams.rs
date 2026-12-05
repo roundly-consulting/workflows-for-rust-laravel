@@ -124,9 +124,9 @@ async fn resolves_roles_to_active_memberships_only(app: Application) -> laravel:
     );
 
     let membership = laravel::resolve::<dyn ChecksOwnerMembership>().await?;
-    assert!(membership.is_member(Some(&team_ref(&acme)), &r(&active)).await);
-    assert!(!membership.is_member(Some(&team_ref(&acme)), &r(&expired)).await);
-    assert!(membership.is_member(None, &r(&expired)).await);
+    assert!(membership.is_member(Some(&team_ref(&acme)), &r(&active)).await?);
+    assert!(!membership.is_member(Some(&team_ref(&acme)), &r(&expired)).await?);
+    assert!(membership.is_member(None, &r(&expired)).await?);
     Ok(())
 }
 
@@ -176,5 +176,126 @@ async fn runs_app_wide_definitions_in_the_subject_owner_context(app: Application
         .await?;
     let instance = workflows.instances().find(&instance.ulid).await?.expect("instance");
     assert_eq!(instance.status, InstanceStatus::Completed);
+    Ok(())
+}
+
+/// B1: a member removed from the team no longer resolves as a role party.
+#[laravel::test(app = create)]
+async fn a_removed_member_no_longer_holds_the_role(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let kept = common::user("Ann").await?;
+    let removed = common::user("Bob").await?;
+    let acme = team("Acme").await?;
+    for_team(&acme).members().add(&r(&kept), "legal").await?;
+    for_team(&acme).members().add(&r(&removed), "legal").await?;
+    assert!(for_team(&acme).members().remove(&r(&removed)).await?);
+    let roles = laravel::resolve::<dyn ResolvesRoles>().await?;
+    assert_eq!(roles.members(Some(&team_ref(&acme)), "legal").await?, [r(&kept)]);
+    Ok(())
+}
+
+/// B9 / Q22: once the owner team is trashed, its roles resolve to nobody and membership checks
+/// fail closed.
+#[laravel::test(app = create)]
+async fn a_trashed_team_resolves_no_members_and_fails_closed(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let ann = common::user("Ann").await?;
+    let mut acme = team("Acme").await?;
+    for_team(&acme).members().add(&r(&ann), "legal").await?;
+    laravel::model::update!(acme {
+        deleted_at: Some(workflows_for_rust_laravel::time::now())
+    })
+    .await?;
+    let roles = laravel::resolve::<dyn ResolvesRoles>().await?;
+    assert_eq!(roles.members(Some(&team_ref(&acme)), "legal").await?.len(), 0);
+    let membership = laravel::resolve::<dyn ChecksOwnerMembership>().await?;
+    assert!(!membership.is_member(Some(&team_ref(&acme)), &r(&ann)).await?);
+    Ok(())
+}
+
+fn uuid_teams() -> Application {
+    common::configure_with(common::provider().team_subject::<TeamRequest>())
+        .with_envs([("TEAMS_PRIMARY_KEY_TYPE", "uuid")])
+        .with_providers(|providers| {
+            providers.add(TeamsServiceProvider::new().member::<User>());
+            providers.add(options_for_rust_laravel::OptionsServiceProvider::new());
+        })
+        .create()
+}
+
+/// The PHP owner-key-type check: the team becomes the owner, so its key type must match.
+#[laravel::test(app = uuid_teams)]
+async fn the_doctor_fails_a_team_key_type_the_owner_columns_cannot_hold(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let found: Vec<_> = workflows_for_rust_laravel::doctor::run()
+        .await?
+        .into_iter()
+        .filter(|finding| finding.check == "owner key type")
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    Ok(())
+}
+
+/// B16: the team owner resolver covers team subjects only; an owned definition on another
+/// unowned subject type still reports `subject_owner_unresolvable`.
+#[laravel::test(app = create)]
+async fn the_team_resolver_covers_only_team_subjects(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let acme = team("Acme").await?;
+    let report = workflows()
+        .await
+        .versions()
+        .validate(spy_on(), Some("company".into()), Some(team_ref(&acme)))
+        .await?;
+    assert!(
+        report.has(
+            workflows_for_rust_laravel::enums::ValidationCode::SubjectOwnerUnresolvable,
+            None
+        ),
+        "{report:?}"
+    );
+    Ok(())
+}
+
+/// A19 / B15: a failing team lookup is an error, never "this subject has no owner" (which would
+/// start app-wide definitions for a team's subject).
+#[laravel::test(app = create)]
+async fn a_failing_team_lookup_starts_nothing_app_wide(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let acme = team("Acme").await?;
+    let req = request(&acme).await?;
+    published(
+        "app-wide",
+        graph(
+            vec![
+                node(
+                    "start",
+                    "trigger",
+                    json!({"trigger": "event", "event": "request.filed"}),
+                ),
+                node("done", "end", json!([])),
+            ],
+            &[("start", "done", None)],
+            Value::Null,
+        ),
+        None,
+        Some("team_request"),
+    )
+    .await?;
+    laravel::db::query!("ALTER TABLE teams RENAME TO teams_gone")
+        .unprepared()
+        .await?;
+    let emitted = workflows()
+        .await
+        .emit_with(workflows_for_rust_laravel::data::EmitData::new("request.filed").subject(&req))
+        .await;
+    laravel::db::query!("ALTER TABLE teams_gone RENAME TO teams")
+        .unprepared()
+        .await?;
+    let started = workflows_for_rust_laravel::models::WorkflowInstance::query()
+        .count()
+        .await?;
+    assert!(emitted.is_err() || started == 0, "{emitted:?}");
+    assert_eq!(started, 0);
     Ok(())
 }

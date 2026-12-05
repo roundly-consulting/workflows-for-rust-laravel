@@ -210,7 +210,7 @@ async fn fire_locked(instance: i64, escalation: i64) -> laravel::Result<()> {
         .await;
         if let Err(error) = ran {
             let error = failed.unwrap_or(StepError::Other(error));
-            let failure = super::map(error);
+            let failure = super::map(error).await;
             return on_failure(&instance, &run, &mut escalation, &node, &graph, &step, failure).await;
         }
         let now = crate::time::now();

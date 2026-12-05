@@ -70,6 +70,8 @@ pub async fn run() -> Result<Vec<DoctorFinding>> {
             "Queue off: steps run inline in the request that starts them.",
         )
     });
+    findings.extend(cache_store());
+    findings.extend(owner_key_type(&config));
     findings.push(wake().await?);
     let installed = crate::bridges::installed();
     findings.push(DoctorFinding::new(
@@ -86,15 +88,91 @@ pub async fn run() -> Result<Vec<DoctorFinding>> {
     findings.extend(events().await);
     if config.webhooks_enabled {
         findings.push(DoctorFinding::new(
-            DoctorLevel::Ok,
+            DoctorLevel::Warn,
             "webhooks",
-            "http::routes, behind the host's verifying middleware",
+            "The webhook route trusts every request: mount http::routes only behind middleware that verifies the sender's signature (the doctor cannot check it).",
         ));
     }
     findings.extend(stuck(&config).await?);
     findings.extend(backlog().await?);
     findings.push(failures().await?);
+    findings.extend(schema().await?);
     Ok(findings)
+}
+
+/// `workflows:wake` records its last run in the cache: a per-process store hides it from every
+/// other process (the PHP check on `onOneServer()`'s shared store).
+fn cache_store() -> Option<DoctorFinding> {
+    laravel::context::Context::current()?;
+    let cache = laravel::config().get::<laravel::config::cache::Cache>()?.clone();
+    let driver = cache
+        .stores
+        .get(&cache.default)
+        .map_or("memory", |store| store.driver());
+    matches!(driver, "memory" | "discard").then(|| {
+        DoctorFinding::new(
+            DoctorLevel::Warn,
+            "cache",
+            "workflows:wake records its last run in the cache: use a store every process shares (database, redis).",
+        )
+    })
+}
+
+/// The teams bridge makes the team the owner: its key type must be the owner key type.
+#[allow(clippy::unnecessary_wraps)]
+fn owner_key_type(config: &WorkflowsConfig) -> Option<DoctorFinding> {
+    #[cfg(feature = "teams")]
+    {
+        laravel::context::Context::current()?;
+        let team = teams_for_rust_laravel::TeamsConfig::current().primary_key_type;
+        let team = match team.trim() {
+            "" => "bigint".to_owned(),
+            other => other.to_ascii_lowercase(),
+        };
+        let owner = config
+            .owner_key_type
+            .as_deref()
+            .unwrap_or(&config.key_type)
+            .trim()
+            .to_ascii_lowercase();
+        if team != owner {
+            return Some(DoctorFinding::new(
+                DoctorLevel::Fail,
+                "owner key type",
+                format!(
+                    "Teams use {team} keys, but the workflow owner columns hold {owner} keys: keep TEAMS_PRIMARY_KEY_TYPE at {owner}."
+                ),
+            ));
+        }
+    }
+    let _ = config;
+    None
+}
+
+/// The 1.4 failure-details columns: without them failures still record, only their details are
+/// refused by the database.
+async fn schema() -> Result<Option<DoctorFinding>> {
+    let connection = laravel::db::default_connection()?;
+    let mut missing = Vec::new();
+    for (table, column) in [
+        ("workflow_step_runs", "error_details"),
+        ("workflow_instances", "failure_details"),
+    ] {
+        let schema = connection.schema();
+        if schema.has_table(table).await? && !connection.schema().has_column(table, column).await? {
+            missing.push(format!("{table}.{column}"));
+        }
+    }
+    Ok((!missing.is_empty()).then(|| {
+        DoctorFinding::new(
+            DoctorLevel::Warn,
+            "schema",
+            format!(
+                "Missing {}: run the new migration (laravel migrate).",
+                missing.join(", ")
+            ),
+        )
+    }))
 }
 
 async fn wake() -> Result<DoctorFinding> {
@@ -151,6 +229,7 @@ async fn versions(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
     let mut findings = Vec::new();
     let catalogue = catalogue().await;
     let calendars = crate::registry::calendars().await;
+    let subjects = crate::subjects::subjects().await;
     let definitions = WorkflowDefinition::query()
         .filter(WorkflowDefinition::status.eq(DefinitionStatus::Active))
         .filter(WorkflowDefinition::deleted_at.is_null())
@@ -172,7 +251,9 @@ async fn versions(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
             continue;
         }
         let owner = definition.owner();
+        let mut condition_waits = false;
         for node in version.parsed_graph().nodes {
+            condition_waits |= node.kind == "wait" && node.config.get("condition").is_some_and(Value::is_object);
             if let Some(package) = catalogue.missing_adapter(&node.kind).await {
                 findings.push(DoctorFinding::new(
                     DoctorLevel::Fail,
@@ -189,6 +270,19 @@ async fn versions(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
                     ),
                 ));
             }
+        }
+        if condition_waits
+            && let Some(subject) = &definition.subject_key
+            && !subjects.observed(subject)
+        {
+            findings.push(DoctorFinding::new(
+                DoctorLevel::Warn,
+                "condition waits",
+                format!(
+                    "[{}] waits on a condition of {subject}, which is not registered through the provider's subject::<M>(): it re-checks on its poll only.",
+                    definition.key
+                ),
+            ));
         }
         let trigger = version.trigger.as_object().cloned().unwrap_or_default();
         if version.trigger_type == TriggerType::Webhook && crate::engine::webhooks::endpoint_of(&trigger).is_some() {
@@ -234,7 +328,7 @@ async fn events() -> Vec<DoctorFinding> {
             DoctorFinding::new(
                 DoctorLevel::Warn,
                 "events",
-                format!("{event} is mapped more than once: every mapping emits."),
+                format!("{event} is mapped more than once: the last mapping wins."),
             )
         })
         .collect()
@@ -242,14 +336,13 @@ async fn events() -> Vec<DoctorFinding> {
 
 async fn stuck(config: &WorkflowsConfig) -> Result<Vec<DoctorFinding>> {
     let before = config.engine_lease.before(now());
-    let busy: Vec<i64> = StepRun::query()
-        .filter(StepRun::status.is_in([StepRunStatus::Queued, StepRunStatus::Running]))
-        .pluck(StepRun::instance_id)
-        .await?;
-    let waiting: Vec<i64> = WorkflowWait::query()
-        .filter(WorkflowWait::status.eq(WaitStatus::Pending))
-        .pluck(WorkflowWait::instance_id)
-        .await?;
+    // Subqueries, as PHP: plucked lists bind one parameter per row.
+    let busy = laravel::db::table("workflow_step_runs")
+        .select(["instance_id"])
+        .filter(StepRun::status.is_in([StepRunStatus::Queued, StepRunStatus::Running]));
+    let waiting = laravel::db::table("workflow_waits")
+        .select(["instance_id"])
+        .filter(WorkflowWait::status.eq(WaitStatus::Pending));
     let count = WorkflowInstance::query()
         .filter(WorkflowInstance::status.eq(InstanceStatus::Running))
         .filter(WorkflowInstance::updated_at.lt(before))

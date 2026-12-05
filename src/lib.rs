@@ -40,13 +40,14 @@ pub mod templates;
 pub mod testing;
 pub mod time;
 pub mod values;
+mod zones;
 
 #[cfg(feature = "webhooks")]
 pub use bridges::webhooks::WebhooksDeliverer;
 pub use config::WorkflowsConfig;
 pub use contract::WorkflowsApi;
 pub use engine::escalations::{EscalationAction, EscalationActions, escalation_actions};
-pub use engine::{ExceptionMapper, StepFailure, map_exceptions};
+pub use engine::{ExceptionMapper, StepFailure};
 pub use error::{DefinitionLookup, Result, StepTypeProblem, WorkflowsError};
 pub use fake::{RecordedOperation, WorkflowsFake};
 pub use handles::{

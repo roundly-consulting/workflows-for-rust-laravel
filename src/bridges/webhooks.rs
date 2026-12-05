@@ -61,7 +61,8 @@ impl DeliversWebhooks for WebhooksDeliverer {
 
 /// Starts the workflows of an inbound delivery (the PHP `WebhooksBridge::receive`).
 async fn receive(webhook: InboundWebhook) -> laravel::Result<()> {
-    let owner = webhook.owner();
+    // A deleted owner is no owner (PHP's `morphTo` gives null), so its endpoint is refused.
+    let owner = crate::engine::runtime::existing(webhook.owner()).await?;
     if owner.is_none() && (webhook.endpoint.owner_type.is_some() || webhook.endpoint.owner_id.is_some()) {
         return Err(WorkflowsError::EndpointOwnerMismatch.into());
     }
@@ -144,9 +145,9 @@ pub(crate) fn validate_event(event: Option<&Value>, node: Option<&str>) -> Vec<V
 }
 
 /// Binds the deliverer, maps the errors and registers the handler alias.
-pub(crate) fn register(app: &mut laravel::container::Registrar) {
+pub(crate) fn register(app: &mut laravel::container::Registrar, mappers: &crate::engine::ExceptionMappers) {
     app.instance_as(Arc::new(WebhooksDeliverer) as Arc<dyn DeliversWebhooks>);
-    crate::engine::map_exceptions(Arc::new(failures));
+    mappers.register(Arc::new(failures));
     if let Some(alias) = app.config().section::<WorkflowsConfig>().webhooks_handler.0.clone()
         && !handlers().has(&alias)
         && let Err(error) = handlers().register_fn(&alias, receive)

@@ -63,6 +63,7 @@ pub(crate) async fn current_version(definition: &WorkflowDefinition) -> Result<O
     match definition.current_version_id {
         Some(id) => Ok(WorkflowVersion::query()
             .filter(WorkflowVersion::id.eq(id))
+            .filter(WorkflowVersion::deleted_at.is_null())
             .first()
             .await?),
         None => Ok(None),

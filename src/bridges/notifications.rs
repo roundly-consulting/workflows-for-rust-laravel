@@ -75,33 +75,43 @@ impl NotifyStep {
             input = input.about(subject.reference());
         }
         input.actor = actor;
-        input.context = notify_context(context).await;
+        input.context = notify_context(context).await?;
         input.idempotency_key = Some(key.to_owned());
         notifications().await?.send(input).await.map_err(laravel::Error::from)?;
         Ok(count)
     }
 }
 
-async fn notify_context(context: &StepContext) -> Option<Context> {
+/// The inbox context. `custom` with no resolver bound fails the send, as PHP's container does on
+/// a context class it cannot build; it never sends without the context the host asked for.
+async fn notify_context(context: &StepContext) -> Result<Option<Context>, StepError> {
     let owner = context.owner();
-    match WorkflowsConfig::current().notifications_context {
+    Ok(match WorkflowsConfig::current().notifications_context {
         NotificationContext::Off => None,
         NotificationContext::Owner => owner
             .filter(|owner| crate::subjects::bigint(owner).is_some_and(|id| id > 0))
             .cloned()
             .map(Context::of),
         NotificationContext::Custom => {
-            let resolver = crate::contracts::notification_context().await?;
+            let Some(resolver) = crate::contracts::notification_context().await else {
+                return Err(StepError::Workflows(
+                    crate::error::WorkflowsError::InvalidConfiguration(
+                        "[WORKFLOWS_NOTIFICATIONS_CONTEXT] is custom, but no ResolvesNotificationContext is bound."
+                            .to_owned(),
+                    ),
+                ));
+            };
             let subject = context.subject().map(|subject| subject.reference());
             match resolver
                 .notification_context(context.instance(), owner, subject.as_ref())
-                .await?
+                .await
             {
-                NotifyContext::Key(key) => Some(Context::key(key)),
-                NotifyContext::Model(model) => Some(Context::of(model)),
+                Some(NotifyContext::Key(key)) => Some(Context::key(key)),
+                Some(NotifyContext::Model(model)) => Some(Context::of(model)),
+                None => None,
             }
         }
-    }
+    })
 }
 
 #[async_trait]
@@ -208,10 +218,14 @@ fn failures(error: &laravel::Error) -> Option<StepFailure> {
 }
 
 /// Registers the step, the escalation action and the error mapping.
-pub(crate) fn register(catalogue: &StepCatalogue, escalations: &EscalationActions) {
+pub(crate) fn register(
+    catalogue: &StepCatalogue,
+    escalations: &EscalationActions,
+    mappers: &crate::engine::ExceptionMappers,
+) {
     if let Err(error) = catalogue.register_builtin(Arc::new(NotifyStep)) {
         catalogue.record(error);
     }
     escalations.register("notify", Arc::new(NotifyAction));
-    crate::engine::map_exceptions(Arc::new(failures));
+    mappers.register(Arc::new(failures));
 }

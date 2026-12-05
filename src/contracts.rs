@@ -61,7 +61,11 @@ impl AuthorizesSteps for GateStepAuthorizer {
 #[async_trait]
 pub trait ChecksOwnerMembership: Send + Sync {
     /// Whether `user` is a member of `owner`.
-    async fn is_member(&self, owner: Option<&ModelRef>, user: &ModelRef) -> bool;
+    ///
+    /// # Errors
+    ///
+    /// A lookup failure: the step retries, where a `false` would drop the party for good.
+    async fn is_member(&self, owner: Option<&ModelRef>, user: &ModelRef) -> laravel::Result<bool>;
 }
 
 /// Everyone is a member (the PHP `AllowMembership`).
@@ -70,8 +74,8 @@ pub struct AllowMembership;
 
 #[async_trait]
 impl ChecksOwnerMembership for AllowMembership {
-    async fn is_member(&self, _owner: Option<&ModelRef>, _user: &ModelRef) -> bool {
-        true
+    async fn is_member(&self, _owner: Option<&ModelRef>, _user: &ModelRef) -> laravel::Result<bool> {
+        Ok(true)
     }
 }
 

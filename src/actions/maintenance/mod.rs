@@ -1,5 +1,7 @@
 //! Housekeeping.
 
+use laravel::db;
+
 use crate::config::WorkflowsConfig;
 use crate::data::PruneReport;
 use crate::enums::InstanceStatus;
@@ -28,11 +30,11 @@ impl Prune {
         let cutoff = config.prune_instances_after.before(now);
         let mut instances = 0;
         loop {
-            let live_parents: Vec<Option<i64>> = WorkflowInstance::query()
+            // A subquery, as PHP: a plucked list binds one parameter per row.
+            let live_parents = db::table("workflow_instances")
+                .select(["parent_instance_id"])
                 .filter(WorkflowInstance::parent_instance_id.is_not_null())
-                .filter(WorkflowInstance::status.is_in([InstanceStatus::Running, InstanceStatus::Waiting]))
-                .pluck(WorkflowInstance::parent_instance_id)
-                .await?;
+                .filter(WorkflowInstance::status.is_in([InstanceStatus::Running, InstanceStatus::Waiting]));
             let batch: Vec<i64> = WorkflowInstance::query()
                 .filter(WorkflowInstance::status.is_in([
                     InstanceStatus::Completed,
@@ -40,7 +42,7 @@ impl Prune {
                     InstanceStatus::Failed,
                 ]))
                 .filter(WorkflowInstance::ended_at.lt(cutoff))
-                .filter(WorkflowInstance::id.is_not_in(live_parents.into_iter().flatten().collect::<Vec<_>>()))
+                .filter(WorkflowInstance::id.is_not_in(live_parents))
                 .order_by(WorkflowInstance::id.asc())
                 .limit(500)
                 .pluck(WorkflowInstance::id)

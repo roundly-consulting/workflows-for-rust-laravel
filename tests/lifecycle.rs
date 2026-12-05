@@ -298,7 +298,7 @@ async fn validates_that_the_transition_exists_and_refuses_set_field_on_the_state
             Some("purchase_request".into()),
             Some(r(&team)),
         )
-        .await;
+        .await?;
     assert!(unknown.has(ValidationCode::UnknownTransition, Some("go")));
     let state = versions
         .validate(
@@ -318,7 +318,7 @@ async fn validates_that_the_transition_exists_and_refuses_set_field_on_the_state
             Some("purchase_request".into()),
             Some(r(&team)),
         )
-        .await;
+        .await?;
     assert!(state.has(ValidationCode::FieldNotWritable, Some("set")));
     Ok(())
 }
@@ -443,6 +443,95 @@ async fn stays_silent_by_default(app: Application) -> laravel::Result<()> {
     freeze(&app);
     let team = company("Acme").await?;
     transition_then_listen(&team).await?;
+    assert!(after_instances().await?.is_empty());
+    Ok(())
+}
+
+/// A9: a workflow emit failing after the transition committed is reported; the host's
+/// transition still succeeds.
+#[laravel::test(app = emitting)]
+async fn a_failing_emit_never_fails_a_committed_transition(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let team = company("Acme").await?;
+    let request = purchase(&team).await?;
+    laravel::db::query!("ALTER TABLE workflow_definitions RENAME TO workflow_definitions_gone")
+        .unprepared()
+        .await?;
+    let applied = lifecycle_for_rust_laravel::LifecycleHandle::new(r(&request))
+        .apply("approve")
+        .await;
+    laravel::db::query!("ALTER TABLE workflow_definitions_gone RENAME TO workflow_definitions")
+        .unprepared()
+        .await?;
+    assert!(applied.is_ok(), "{applied:?}");
+    assert_eq!(last_transition().await?.lifecycle, "state");
+    Ok(())
+}
+
+/// A lifecycle model workflows does not know (B19).
+#[model(hooks, morph = "loose_request", table = "purchase_requests")]
+pub struct LooseRequest {
+    pub id: i64,
+    pub company_id: Option<i64>,
+    pub title: Option<String>,
+    pub state: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+impl LifecycleSubject for LooseRequest {
+    fn lifecycles(lifecycles: &mut Lifecycles) {
+        lifecycles.attach("state", &RequestState);
+    }
+}
+
+impl Hooks for LooseRequest {
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        self.guard_state_writes(changes).await
+    }
+}
+
+fn emitting_loose() -> Application {
+    common::configure_with(common::provider().subject::<PurchaseRequest>())
+        .with_envs([("WORKFLOWS_LIFECYCLE_EMIT_TRANSITIONS", "on")])
+        .with_providers(|providers| {
+            providers.add(LifecycleServiceProvider::new().subject::<LooseRequest>());
+        })
+        .create()
+}
+
+/// B19: a transition of a model workflows cannot load emits nothing, rather than a subject-less
+/// event that subject-less definitions would take.
+#[laravel::test(app = emitting_loose)]
+async fn a_transition_of_an_unknown_model_emits_nothing(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    published(
+        "after",
+        graph(
+            vec![
+                node(
+                    "start",
+                    "trigger",
+                    json!({"trigger": "event", "event": "lifecycle.state.approve"}),
+                ),
+                node("done", "end", json!([])),
+            ],
+            &[("start", "done", None)],
+            Value::Null,
+        ),
+        None,
+        None,
+    )
+    .await?;
+    let loose = create!(LooseRequest {
+        title: Some("Loose".to_owned()),
+        state: Some("draft".to_owned())
+    })
+    .await?;
+    lifecycle_for_rust_laravel::LifecycleHandle::new(r(&loose))
+        .apply("approve")
+        .await
+        .map_err(laravel::Error::from)?;
     assert!(after_instances().await?.is_empty());
     Ok(())
 }

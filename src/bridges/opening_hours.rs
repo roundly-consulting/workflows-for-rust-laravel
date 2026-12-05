@@ -93,14 +93,16 @@ async fn owner(owner: Option<ModelRef>) -> Option<ModelRef> {
     }
 }
 
-async fn has(name: &str, owner: Option<&ModelRef>) -> bool {
+/// Whether `owner` has the calendar `name`; a lookup failure is an error (PHP lets it throw), so
+/// a step retries it instead of failing for good with `calendar_missing`.
+async fn has(name: &str, owner: Option<&ModelRef>) -> Result<bool, WorkflowsError> {
     let Some(owner) = owner else {
-        return false;
+        return Ok(false);
     };
-    match opening_hours().await {
-        Ok(api) => api.has(owner, Some(name)).await.unwrap_or(false),
-        Err(_) => false,
-    }
+    let api = opening_hours().await.map_err(WorkflowsError::Framework)?;
+    api.has(owner, Some(name))
+        .await
+        .map_err(|error| WorkflowsError::Framework(error.into()))
 }
 
 /// Registers the `opening_hours:` prefix.
@@ -117,7 +119,7 @@ pub(crate) fn register(calendars: &CalendarRegistry) {
                 let Some(owner) = owner else {
                     return Err(unknown());
                 };
-                if !has(&name, Some(&owner)).await {
+                if !has(&name, Some(&owner)).await? {
                     return Err(unknown());
                 }
                 let api = opening_hours().await.map_err(WorkflowsError::Framework)?;
@@ -133,7 +135,8 @@ pub(crate) fn register(calendars: &CalendarRegistry) {
         Arc::new(|name, owner_ref| {
             Box::pin(async move {
                 let owner = owner(owner_ref).await;
-                has(&name, owner.as_ref()).await
+                // Publish-time existence: a failed lookup reads as missing.
+                has(&name, owner.as_ref()).await.unwrap_or(false)
             })
         }),
     );

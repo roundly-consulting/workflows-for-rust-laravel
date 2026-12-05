@@ -113,7 +113,7 @@ async fn reports_an_unknown_form_at_publish(app: Application) -> laravel::Result
             None,
             None,
         )
-        .await;
+        .await?;
     assert!(report.has(ValidationCode::UnknownForm, Some("start")));
     Ok(())
 }

@@ -105,7 +105,7 @@ async fn reports_a_missing_opening_hours_calendar_at_publish_and_at_run_time(app
     let report = workflows
         .versions()
         .validate(delay_on("opening_hours:office"), None, Some(r(&team)))
-        .await;
+        .await?;
     assert!(report.has(ValidationCode::UnknownCalendar, Some("wait")));
     sync(
         &team,
@@ -174,7 +174,7 @@ async fn uses_the_configured_calendar_owner_for_app_wide_definitions(app: Applic
             .await
             .versions()
             .validate(delay_on("opening_hours:office"), None, None)
-            .await
+            .await?
             .valid()
     );
     Ok(())
@@ -300,5 +300,34 @@ async fn fails_a_business_time_delay_with_calendar_never_open_at_run_time(app: A
     published("wait", delay_on("opening_hours:office"), Some(r(&team)), None).await?;
     sync(&team, json!({"week": {}})).await?;
     assert_failed_with(&start(&team).await?, "calendar_never_open", None).await;
+    Ok(())
+}
+
+/// A7 / B20: a failed calendar lookup at run time is a retryable error, never the permanent
+/// `calendar_missing`.
+#[laravel::test(app = create)]
+async fn a_failing_calendar_lookup_retries_instead_of_failing_for_good(app: Application) -> laravel::Result<()> {
+    app.travel_to(instant("2026-11-09T08:00:00Z"));
+    let team = company("Acme").await?;
+    sync(
+        &team,
+        json!({"timezone": "UTC", "week": days(&WEEKDAYS, "09:00-17:00")}),
+    )
+    .await?;
+    published("wait", delay_on("opening_hours:office"), Some(r(&team)), None).await?;
+    laravel::db::query!("ALTER TABLE opening_hours_calendars RENAME TO opening_hours_gone")
+        .unprepared()
+        .await?;
+    let instance = start(&team).await?;
+    let fresh = WorkflowInstance::query()
+        .filter(WorkflowInstance::id.eq(instance.id))
+        .first()
+        .await?
+        .expect("instance");
+    assert_ne!(fresh.failure_code.as_deref(), Some("calendar_missing"));
+    assert_ne!(fresh.status, workflows_for_rust_laravel::enums::InstanceStatus::Failed);
+    laravel::db::query!("ALTER TABLE opening_hours_gone RENAME TO opening_hours_calendars")
+        .unprepared()
+        .await?;
     Ok(())
 }

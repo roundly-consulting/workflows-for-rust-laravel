@@ -723,7 +723,7 @@ impl GraphBuilder {
         self.node(id, "trigger", trigger.0)
     }
 
-    /// A yes/no condition (`yes` / `no` outcomes).
+    /// A condition (`true` / `false` outcomes).
     #[must_use]
     pub fn condition(self, id: &str, when: When) -> Self {
         self.with(
@@ -822,7 +822,7 @@ impl GraphBuilder {
         self.node(id, "wait", config)
     }
 
-    /// A loop breaker (`continue` up to `max` times, then `done`).
+    /// A loop breaker (`continue` up to `max` times, then `exhausted`).
     #[must_use]
     pub fn r#loop(self, id: &str, max: i64) -> Self {
         self.with(id, "loop", json!({"max": max}))

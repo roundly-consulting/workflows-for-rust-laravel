@@ -192,6 +192,10 @@ pub trait WorkflowsApi: Send + Sync {
     async fn dry_run(&self, data: DryRunData) -> Result<DryRunResult>;
 
     /// Validates a graph.
+    ///
+    /// # Errors
+    ///
+    /// The host's dynamic fields failing to resolve for `owner`.
     async fn validate(
         &self,
         graph: Value,
@@ -199,7 +203,7 @@ pub trait WorkflowsApi: Send + Sync {
         owner: Option<ModelRef>,
         review_flags: Vec<ReviewFlag>,
         definition_key: Option<String>,
-    ) -> ValidationReport;
+    ) -> Result<ValidationReport>;
 
     /// Diffs two versions.
     ///

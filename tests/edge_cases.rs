@@ -99,6 +99,7 @@ async fn validate_wait(
             None,
         )
         .await
+        .expect("validates")
 }
 
 #[laravel::test(app = common::create)]

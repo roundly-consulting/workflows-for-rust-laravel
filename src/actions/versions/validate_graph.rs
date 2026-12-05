@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use crate::config::WorkflowsConfig;
 use crate::data::{ReviewFlag, ValidationError, ValidationReport};
 use crate::enums::ValidationCode;
+use crate::error::Result;
 use crate::graph::{self, Edge, Graph, Node, params};
 use crate::steps::{ADAPTERS, StepType, ValidationScope, catalogue, declared_inputs};
 use crate::subjects::subjects;
@@ -45,6 +46,10 @@ impl ValidateGraph {
 
     /// The validation report of `graph` (as the definition `definition_key` of `owner` with
     /// `subject_type` would publish it, with the draft's open review flags).
+    ///
+    /// # Errors
+    ///
+    /// The host's dynamic fields failing to resolve for `owner` (PHP's `forOwner` throws).
     #[allow(clippy::too_many_lines)]
     pub async fn execute(
         &self,
@@ -53,10 +58,10 @@ impl ValidateGraph {
         owner: Option<&ModelRef>,
         review_flags: &[ReviewFlag],
         definition_key: Option<&str>,
-    ) -> ValidationReport {
+    ) -> Result<ValidationReport> {
         let structural = graph::structure(graph);
         if !structural.is_empty() {
-            return ValidationReport::new(structural);
+            return Ok(ValidationReport::new(structural));
         }
         let parsed = Arc::new(graph::parse(graph));
         let mut errors = Vec::new();
@@ -64,7 +69,7 @@ impl ValidateGraph {
         let mut subject_definition = None;
         if let Some(key) = subject_type {
             match registry.find(key) {
-                Some(kind) => subject_definition = kind.for_owner(owner).await.ok().map(Arc::new),
+                Some(kind) => subject_definition = Some(Arc::new(kind.for_owner(owner).await?)),
                 None => errors.push(error(
                     ValidationCode::UnknownSubjectType,
                     None,
@@ -75,7 +80,7 @@ impl ValidateGraph {
             }
         }
         let owner_definition = match owner.and_then(|owner| registry.for_morph(&owner.kind)) {
-            Some(kind) => kind.for_owner(owner).await.ok().map(Arc::new),
+            Some(kind) => Some(Arc::new(kind.for_owner(owner).await?)),
             None => None,
         };
         let trigger = parsed.trigger().cloned();
@@ -178,7 +183,7 @@ impl ValidateGraph {
                 params([("reason", Value::from(flag.reason.clone()))]),
             ));
         }
-        ValidationReport::new(errors)
+        Ok(ValidationReport::new(errors))
     }
 }
 
@@ -552,9 +557,11 @@ fn retry_block(block: &Value) -> bool {
         .is_some_and(|attempts| attempts >= 1 && attempts <= cap)
         && (attempts.is_i64() || attempts.is_u64());
     let backoff_ok = match &backoff {
-        Value::Array(items) => items
-            .iter()
-            .all(|seconds| seconds.as_i64().is_some_and(|seconds| seconds >= 0)),
+        Value::Array(items) => items.iter().all(|seconds| {
+            seconds
+                .as_i64()
+                .is_some_and(|seconds| (0..=crate::data::MAX_BACKOFF_SECONDS).contains(&seconds))
+        }),
         other => crate::php::is_empty_array(other),
     };
     attempts_ok && backoff_ok

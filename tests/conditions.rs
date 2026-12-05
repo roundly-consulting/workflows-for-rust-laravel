@@ -410,7 +410,7 @@ async fn never_reads_an_unregistered_attribute_and_validates_owner_fields(app: A
     assert!(
         versions
             .validate(secret, Some("document".to_owned()), None)
-            .await
+            .await?
             .has(ValidationCode::UnknownField, Some("check"))
     );
 
@@ -422,19 +422,19 @@ async fn never_reads_an_unregistered_attribute_and_validates_owner_fields(app: A
     assert!(
         versions
             .validate(check("owner.plan"), Some("document".to_owned()), Some(r(&acme)))
-            .await
+            .await?
             .valid()
     );
     assert!(
         versions
             .validate(check("owner.nope"), Some("document".to_owned()), Some(r(&acme)))
-            .await
+            .await?
             .has(ValidationCode::UnknownField, None)
     );
     assert!(
         versions
             .validate(check("owner.plan"), Some("document".to_owned()), None)
-            .await
+            .await?
             .has(ValidationCode::UnknownField, None)
     );
     let mine = document(Some(&acme)).await?;
@@ -475,7 +475,8 @@ async fn condition_errors(when: Value, inputs: Value) -> Vec<String> {
             Some("document".to_owned()),
             None,
         )
-        .await;
+        .await
+        .expect("validates");
     report
         .errors
         .iter()
@@ -1067,5 +1068,35 @@ async fn compares_dates_as_calendar_days_and_datetimes_as_instants(app: Applicat
     let scope = scope_of(Value::Null, &[], json!({"value": "abc"}), "UTC");
     assert!(evaluates(&clause("trigger.value", "equals", json!("abc")), &scope).await);
     let _ = Map::<String, Value>::new();
+    Ok(())
+}
+
+/// A26: paths, `contains` and zones read as PHP's `Arr::get`, `is_array` and
+/// `listIdentifiers` do.
+#[laravel::test(app = common::create)]
+async fn reads_paths_maps_and_zones_as_php(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let trigger = json!({"a": {"b.c": 1}, "list": [10, 20], "tags": {"x": "vip"}, "a.b": 2});
+    let scope = scope_of(json!({}), &[], trigger, "UTC");
+    let present = |field: &str| json!({"not": {"field": field, "op": "empty"}});
+    // A dotted key matches whole at the top only; a list index is a plain decimal.
+    assert!(evaluates(&present("trigger.a.b"), &scope).await);
+    assert!(!evaluates(&present("trigger.a.b.c"), &scope).await);
+    assert!(evaluates(&present("trigger.list.1"), &scope).await);
+    assert!(!evaluates(&present("trigger.list.01"), &scope).await);
+    assert!(!evaluates(&present("trigger.list.+1"), &scope).await);
+    // A map's values count for `contains`.
+    assert!(
+        evaluates(
+            &json!({"field": "trigger.tags", "op": "contains", "value": "vip"}),
+            &scope
+        )
+        .await
+    );
+    // Only canonical IANA names.
+    for zone in ["europe/london", "US/Eastern", "Etc/UTC"] {
+        assert!(!workflows_for_rust_laravel::time::is_zone(zone), "{zone}");
+    }
+    assert!(workflows_for_rust_laravel::time::is_zone("Europe/London"));
     Ok(())
 }

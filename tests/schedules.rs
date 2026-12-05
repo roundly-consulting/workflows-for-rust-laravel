@@ -211,7 +211,7 @@ async fn caps_a_per_subject_schedule_and_refuses_it_without_a_subject_type(app: 
                 None,
                 None
             )
-            .await
+            .await?
             .valid()
     );
     assert!(
@@ -221,7 +221,7 @@ async fn caps_a_per_subject_schedule_and_refuses_it_without_a_subject_type(app: 
                 Some("document".into()),
                 None
             )
-            .await
+            .await?
             .valid()
     );
     assert_eq!(

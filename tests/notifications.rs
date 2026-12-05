@@ -186,7 +186,7 @@ async fn validates_the_notification_type_and_recipients(app: Application) -> lar
             Some("document".into()),
             None,
         )
-        .await;
+        .await?;
     assert!(report.has(ValidationCode::UnknownNotificationType, Some("tell")));
     assert!(report.has(ValidationCode::UnknownField, Some("tell")));
     let mut cases = vec![
@@ -211,7 +211,7 @@ async fn validates_the_notification_type_and_recipients(app: Application) -> lar
                 Some("document".into()),
                 None,
             )
-            .await;
+            .await?;
         assert!(report.has(code, Some("tell")), "{recipients}: {:?}", report.errors);
     }
     Ok(())
@@ -271,5 +271,47 @@ async fn simulates_a_notify_step_in_a_dry_run(app: Application) -> laravel::Resu
         .run()
         .await?;
     assert_eq!(result.actions[0].description.as_deref(), Some("notify document.notice"));
+    Ok(())
+}
+
+fn custom_without_resolver() -> Application {
+    common::configure()
+        .with_envs([("WORKFLOWS_NOTIFICATIONS_CONTEXT", "custom")])
+        .with_providers(|providers| {
+            providers.add(options_for_rust_laravel::OptionsServiceProvider::new());
+            providers.add(
+                NotificationsServiceProvider::new()
+                    .model::<User>()
+                    .model::<Document>()
+                    .kind(
+                        TypeBuilder::new("document.notice")
+                            .category("documents")
+                            .channels([Channel::Inbox])
+                            .subject_morph("document", false)
+                            .title(|_| "Notice".to_owned())
+                            .access(|_, _| true)
+                            .make(),
+                    ),
+            );
+        })
+        .create()
+}
+
+/// `custom` with no resolver bound never sends without the context the host asked for (PHP's
+/// container fails on the context class).
+#[laravel::test(app = custom_without_resolver)]
+async fn a_custom_context_without_a_resolver_sends_nothing(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let rita = common::user("Rita").await?;
+    published(
+        "tell",
+        notify(json!({"notification": "document.notice", "recipients": [{"kind": "user", "id": rita.id}]})),
+        None,
+        Some("document"),
+    )
+    .await?;
+    let instance = common::start("tell", &common::document(None).await?).await?;
+    assert_ne!(instance.status, InstanceStatus::Completed);
+    assert!(InboxItem::query().get().await?.is_empty());
     Ok(())
 }

@@ -493,7 +493,7 @@ async fn exports_an_owners_definitions_with_every_version_and_a_summary_of_every
     // The starter renders by its morph name (the PHP fixture's `User` basename).
     assert_eq!(
         run("triage").started_by.as_ref().map(|by| by["type"].clone()),
-        Some(json!("user"))
+        Some(json!("User"))
     );
     assert!(run("fail").started_by.is_none());
     let nodes: Vec<Value> = run("triage").steps.iter().map(|step| step["node"].clone()).collect();

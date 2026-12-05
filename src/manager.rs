@@ -154,7 +154,7 @@ impl WorkflowsApi for WorkflowsManager {
         owner: Option<ModelRef>,
         review_flags: Vec<ReviewFlag>,
         definition_key: Option<String>,
-    ) -> ValidationReport {
+    ) -> Result<ValidationReport> {
         ValidateGraph::new()
             .execute(
                 &graph,

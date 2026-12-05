@@ -16,8 +16,9 @@ use crate::calendars::{BusinessCalendar, CalendarRegistry};
 use crate::config::WorkflowsConfig;
 use crate::contract::WorkflowsApi;
 use crate::engine::escalations::{EscalationAction, EscalationActions};
+use crate::engine::{ExceptionMapper, ExceptionMappers};
 use crate::error::WorkflowsError;
-use crate::listeners::{EventMappings, MappedEvent, WorkflowEvent, basename};
+use crate::listeners::{EventMappings, MappedEvent, WorkflowEvent};
 use crate::manager::WorkflowsManager;
 use crate::steps::{StepCatalogue, StepType};
 use crate::subjects::{Subjects, WorkflowSubject};
@@ -33,6 +34,7 @@ struct Registries<'a> {
     calendars: &'a CalendarRegistry,
     escalations: &'a EscalationActions,
     mappings: &'a EventMappings,
+    exceptions: &'a ExceptionMappers,
 }
 
 type Registration = Arc<dyn Fn(&Registries<'_>) + Send + Sync>;
@@ -57,6 +59,8 @@ type Listening = Arc<dyn Fn(&mut Registrar) + Send + Sync>;
 pub struct WorkflowsServiceProvider {
     registrations: Vec<Registration>,
     listeners: Vec<Listening>,
+    /// The host-event listeners by event type: mapping a type again replaces its listener.
+    events: Vec<(&'static str, Listening)>,
 }
 
 impl fmt::Debug for WorkflowsServiceProvider {
@@ -65,6 +69,7 @@ impl fmt::Debug for WorkflowsServiceProvider {
             .debug_struct("WorkflowsServiceProvider")
             .field("registrations", &self.registrations.len())
             .field("listeners", &self.listeners.len())
+            .field("events", &self.events.len())
             .finish()
     }
 }
@@ -80,8 +85,10 @@ impl WorkflowsServiceProvider {
     /// cancels its instances on delete (the PHP `HasWorkflows` trait).
     #[must_use]
     pub fn subject<M: WorkflowSubject + Clone>(mut self) -> Self {
-        self.registrations
-            .push(Arc::new(|registries| registries.subjects.register::<M>()));
+        self.registrations.push(Arc::new(|registries| {
+            registries.subjects.register::<M>();
+            registries.subjects.observe::<M>();
+        }));
         self.listeners.push(Arc::new(|app| {
             app.events().listen(crate::listeners::subject_updated::<M>);
             app.events().listen(crate::listeners::subject_deleted::<M>);
@@ -158,21 +165,40 @@ impl WorkflowsServiceProvider {
         F: Fn(&E) -> MappedEvent + Send + Sync + 'static,
     {
         let key = key.to_owned();
-        let name = basename::<E>();
+        let name = std::any::type_name::<E>();
         let mapper = Arc::new(mapper);
         {
             let key = key.clone();
             self.registrations
-                .push(Arc::new(move |registries| registries.mappings.record(&name, &key)));
+                .push(Arc::new(move |registries| registries.mappings.record(name, &key)));
         }
-        self.listeners.push(Arc::new(move |app| {
-            let key = key.clone();
-            let mapper = mapper.clone();
-            app.events().listen(move |event: Event<E>| {
-                let payload = mapper(&event);
+        self.listen_once(
+            name,
+            Arc::new(move |app| {
                 let key = key.clone();
-                async move { report(crate::listeners::emit_mapped(key, payload).await) }
-            });
+                let mapper = mapper.clone();
+                app.events().listen(move |event: Event<E>| {
+                    let payload = mapper(&event);
+                    let key = key.clone();
+                    async move { report(crate::listeners::emit_mapped(key, payload).await) }
+                });
+            }),
+        );
+        self
+    }
+
+    /// Keeps one listener per host event type: the last mapping wins, as PHP's config does.
+    fn listen_once(&mut self, name: &'static str, listening: Listening) {
+        self.events.retain(|(event, _)| *event != name);
+        self.events.push((name, listening));
+    }
+
+    /// Adds a mapper the engine asks, before its own mapping, what a step's framework error records
+    /// as (PHP `ExceptionMap::register`). Mappers live in this application's container.
+    #[must_use]
+    pub fn map_exceptions(mut self, mapper: ExceptionMapper) -> Self {
+        self.registrations.push(Arc::new(move |registries| {
+            registries.exceptions.register(mapper.clone());
         }));
         self
     }
@@ -180,13 +206,17 @@ impl WorkflowsServiceProvider {
     /// Listens for the self-describing host event `E`.
     #[must_use]
     pub fn listen_event<E: WorkflowEvent>(mut self) -> Self {
-        let name = basename::<E>();
+        let name = std::any::type_name::<E>();
         self.registrations
-            .push(Arc::new(move |registries| registries.mappings.record(&name, "*")));
-        self.listeners.push(Arc::new(|app| {
-            app.events()
-                .listen(|event: Event<E>| async move { report(crate::listeners::emit_self_described(event).await) });
-        }));
+            .push(Arc::new(move |registries| registries.mappings.record(name, "*")));
+        self.listen_once(
+            name,
+            Arc::new(|app| {
+                app.events().listen(|event: Event<E>| async move {
+                    report(crate::listeners::emit_self_described(event).await)
+                });
+            }),
+        );
         self
     }
 }
@@ -216,18 +246,24 @@ impl ServiceProvider for WorkflowsServiceProvider {
         let calendars = CalendarRegistry::default();
         let escalations = EscalationActions::default();
         let mappings = EventMappings::default();
-        crate::bridges::register(app, &catalogue, &calendars, &escalations);
+        let exceptions = ExceptionMappers::default();
+        crate::bridges::register(app, &catalogue, &calendars, &escalations, &exceptions);
         let registries = Registries {
             catalogue: &catalogue,
             subjects: &subjects,
             calendars: &calendars,
             escalations: &escalations,
             mappings: &mappings,
+            exceptions: &exceptions,
         };
         for registration in &self.registrations {
             registration(&registries);
         }
-        for listening in &self.listeners {
+        for listening in self
+            .listeners
+            .iter()
+            .chain(self.events.iter().map(|(_, listening)| listening))
+        {
             listening(app);
         }
         app.instance(catalogue);
@@ -235,6 +271,7 @@ impl ServiceProvider for WorkflowsServiceProvider {
         app.instance(calendars);
         app.instance(escalations);
         app.instance(mappings);
+        app.instance(exceptions);
         if app.config().section::<WorkflowsConfig>().run_migrations {
             app.migrations().add(migrations());
         }

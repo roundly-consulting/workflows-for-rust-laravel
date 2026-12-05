@@ -163,7 +163,7 @@ async fn walk(data: &DryRunData, owner: Option<&ModelRef>) -> Result<DryRunResul
             &[],
             Some(&definition.key),
         )
-        .await;
+        .await?;
     if !report.valid() {
         return Ok(result(
             false,

@@ -548,7 +548,7 @@ pub fn graph() -> Value {
             "type": "object",
             "properties": {
                 "max_attempts": {"type": "integer", "minimum": 1, "maximum": config.retry_max_attempts_cap.get()},
-                "backoff": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+                "backoff": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 2_592_000}}
             },
             "additionalProperties": false
         }),

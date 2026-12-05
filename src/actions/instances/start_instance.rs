@@ -131,7 +131,9 @@ async fn start(
             });
         }
         let mut after = Vec::new();
-        let result = db::transaction(async |_| {
+        // `committed`: a failing host listener of `InstanceStarted` is reported, the instance it
+        // started comes back and the first step still runs.
+        let result = crate::support::committed(async || {
             let locked = WorkflowDefinition::query()
                 .filter(WorkflowDefinition::id.eq(definition.id))
                 .lock_for_update()

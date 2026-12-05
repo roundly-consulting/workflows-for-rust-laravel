@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::update;
 
 use crate::config::WorkflowsConfig;
@@ -69,11 +70,12 @@ impl Reclaim {
         }
         requeued += reprobe(now, batch).await?;
         let requeue_before = config.engine_requeue_after.before(now);
-        let retrying: Vec<i64> = WorkflowWait::query()
+        // A subquery, as PHP: a plucked id list binds one parameter per row and fails past the
+        // driver's limit, which would stop every wake under a retry backlog.
+        let retrying = db::table("workflow_waits")
+            .select(["step_run_id"])
             .filter(WorkflowWait::kind.eq(WaitKind::Retry))
-            .filter(WorkflowWait::status.eq(WaitStatus::Pending))
-            .pluck(WorkflowWait::step_run_id)
-            .await?;
+            .filter(WorkflowWait::status.eq(WaitStatus::Pending));
         let lost = StepRun::query()
             .filter(StepRun::status.eq(StepRunStatus::Queued))
             .filter(StepRun::scheduled_for.is_null() | StepRun::scheduled_for.le(now))

@@ -52,7 +52,7 @@ async fn needs_the_webhooks_package_for_an_endpoint_wired_trigger(app: Applicati
 
     freeze(&app);
     let workflows = workflows().await;
-    let report = workflows.versions().validate(wired(json!(5)), None, None).await;
+    let report = workflows.versions().validate(wired(json!(5)), None, None).await?;
     let error = report
         .find(ValidationCode::AdapterMissing, Some("start"))
         .expect("adapter missing");
@@ -266,6 +266,23 @@ mod inbound {
             workflows().await.triggers().delivery(unwired).await,
             Err(WorkflowsError::UnknownDefinition { .. } | WorkflowsError::EndpointOwnerMismatch)
         ));
+        Ok(())
+    }
+
+    /// A17: an endpoint whose owner was deleted starts nothing (PHP's relation reads null).
+    #[laravel::test(app = create)]
+    async fn an_endpoint_of_a_deleted_owner_starts_nothing(app: Application) -> laravel::Result<()> {
+        freeze(&app);
+        let acme = company("Acme").await?;
+        let owned = endpoint(Some(&acme)).await?;
+        intake("acme-intake", &owned, Some(&acme)).await?;
+        let id = acme.id;
+        laravel::db::query!("DELETE FROM companies WHERE id = {id}")
+            .statement()
+            .await?;
+        let error = run(&owned, "evt_1", false).await.expect_err("owner gone");
+        assert_eq!(WorkflowsError::lift(error).code(), "owner_mismatch");
+        assert!(instances().await?.is_empty());
         Ok(())
     }
 }

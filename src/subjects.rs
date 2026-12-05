@@ -3,7 +3,7 @@
 //! model parties resolve to.
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -365,7 +365,17 @@ pub trait WorkflowSubject: Model<Key = i64> + Serialize + Send + Sync + 'static 
 
 fn bind(values: Values, column: &str, kind: FieldType, value: &Resolved) -> std::result::Result<Values, String> {
     Ok(match (kind, value) {
-        (_, Resolved::Null | Resolved::Json(Value::Null)) => values.set(column, Option::<String>::None),
+        // NULL bound with the column's type: PostgreSQL refuses a `text` NULL for a numeric,
+        // boolean, date or timestamp column.
+        (_, Resolved::Null | Resolved::Json(Value::Null)) => match kind {
+            FieldType::Integer | FieldType::Party => values.set(column, Option::<i64>::None),
+            FieldType::Decimal => values.set(column, Option::<laravel::numeric::Decimal>::None),
+            FieldType::Boolean => values.set(column, Option::<bool>::None),
+            FieldType::Date => values.set(column, Option::<laravel::time::civil::Date>::None),
+            FieldType::Datetime => values.set(column, Option::<laravel::time::Timestamp>::None),
+            FieldType::List => values.set(column, Option::<Value>::None),
+            FieldType::String | FieldType::Text | FieldType::Enum => values.set(column, Option::<String>::None),
+        },
         (_, Resolved::Model(reference)) => match &reference.id {
             RefKey::Int(id) => values.set(column, *id),
             RefKey::String(id) => values.set(column, id.clone()),
@@ -520,8 +530,10 @@ pub fn downcast<M: WorkflowSubject>(host: &HostModel) -> Option<&M> {
 
 type Loader = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<Option<HostModel>>> + Send + Sync>;
 type Exists = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
-/// Resolves a subject's owner when its type declares none (`false` → `None`).
-pub type OwnerResolver = Arc<dyn Fn(HostModel) -> BoxFuture<'static, Option<Option<ModelRef>>> + Send + Sync>;
+/// Resolves a subject's owner when its type declares none: `None` = not mine, `Some(Ok(owner))` =
+/// resolved, `Some(Err(..))` = the lookup failed (it propagates, so the work retries).
+pub type OwnerResolver =
+    Arc<dyn Fn(HostModel) -> BoxFuture<'static, Option<laravel::Result<Option<ModelRef>>>> + Send + Sync>;
 
 type Finder = Arc<dyn Fn(String, Value) -> BoxFuture<'static, laravel::Result<Vec<HostModel>>> + Send + Sync>;
 type Pager = Arc<dyn Fn(i64, u64) -> BoxFuture<'static, laravel::Result<Vec<HostModel>>> + Send + Sync>;
@@ -534,6 +546,9 @@ struct Entry {
     pager: Pager,
 }
 
+/// An owner resolver with the morph it covers (`None`: any).
+type CoveredResolver = (Option<String>, OwnerResolver);
+
 /// The registered subject and owner types, the user model and extra owner resolvers.
 #[derive(Clone, Default)]
 pub struct Subjects {
@@ -541,7 +556,10 @@ pub struct Subjects {
     by_morph: Arc<RwLock<BTreeMap<String, String>>>,
     errors: Arc<RwLock<Vec<String>>>,
     users: Arc<RwLock<Option<(String, Exists)>>>,
-    resolvers: Arc<RwLock<Vec<OwnerResolver>>>,
+    /// Each resolver with the morph it covers (`None`: any).
+    resolvers: Arc<RwLock<Vec<CoveredResolver>>>,
+    /// The type keys whose model events the provider listens to (the PHP `HasWorkflows` trait).
+    observed: Arc<RwLock<BTreeSet<String>>>,
 }
 
 impl fmt::Debug for Subjects {
@@ -594,12 +612,12 @@ impl Subjects {
         let pager: Pager = Arc::new(|after, limit| {
             Box::pin(async move {
                 let key = laravel::db::col(M::META.key.name());
-                let models = query::<M>()
-                    .filter(key.clone().gt(after))
-                    .order_by(key.asc())
-                    .limit(limit)
-                    .get()
-                    .await?;
+                // Trashed subjects are skipped, as PHP's `SoftDeletes` scope does.
+                let mut page = query::<M>().filter(key.clone().gt(after));
+                if let Some(column) = M::DELETED_AT {
+                    page = page.filter(laravel::db::col(column).is_null());
+                }
+                let models = page.order_by(key.asc()).limit(limit).get().await?;
                 Ok(models.into_iter().map(host).collect())
             })
         });
@@ -631,12 +649,22 @@ impl Subjects {
         *self.users.write().unwrap_or_else(PoisonError::into_inner) = Some((U::META.morph.to_owned(), exists));
     }
 
-    /// Adds an owner resolver (`None` = not mine, `Some(owner)` = resolved).
+    /// Adds an owner resolver that may cover any subject type (`None` = not mine,
+    /// `Some(owner)` = resolved). Publish then counts every subject type's owner as resolvable;
+    /// [`resolve_owners_of`](Self::resolve_owners_of) names the type it covers.
     pub fn resolve_owners_using(&self, resolver: OwnerResolver) {
         self.resolvers
             .write()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(resolver);
+            .push((None, resolver));
+    }
+
+    /// Adds an owner resolver for the subjects of one morph (PHP probes each resolver per class).
+    pub fn resolve_owners_of(&self, morph: &str, resolver: OwnerResolver) {
+        self.resolvers
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((Some(morph.to_owned()), resolver));
     }
 
     fn error(&self, message: String) {
@@ -644,6 +672,23 @@ impl Subjects {
             .write()
             .unwrap_or_else(PoisonError::into_inner)
             .push(message);
+    }
+
+    /// Marks `M`'s type as listened to: its updates re-check condition waits.
+    pub(crate) fn observe<M: WorkflowSubject>(&self) {
+        self.observed
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(M::workflow_type().key);
+    }
+
+    /// Whether the type keyed `key` re-checks condition waits on update (registered through the
+    /// provider's `subject::<M>()`, not only `subjects().register::<M>()`).
+    pub(crate) fn observed(&self, key: &str) -> bool {
+        self.observed
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(key)
     }
 
     pub(crate) fn errors(&self) -> Vec<String> {
@@ -819,7 +864,12 @@ impl Subjects {
     #[must_use]
     pub fn resolvable(&self, morph: &str) -> bool {
         self.for_morph(morph).is_some_and(|kind| kind.owned_by.is_some())
-            || !self.resolvers.read().unwrap_or_else(PoisonError::into_inner).is_empty()
+            || self
+                .resolvers
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .any(|(covers, _)| covers.as_deref().is_none_or(|covers| covers == morph))
     }
 
     /// The owner of `subject` (PHP `Owners::ownerOf`).
@@ -837,10 +887,14 @@ impl Subjects {
         if declared {
             return Ok(None);
         }
+        let morph = subject.reference().kind;
         let resolvers = self.resolvers.read().unwrap_or_else(PoisonError::into_inner).clone();
-        for resolver in resolvers {
+        for (covers, resolver) in resolvers {
+            if covers.as_deref().is_some_and(|covers| covers != morph) {
+                continue;
+            }
             if let Some(owner) = resolver(subject.clone()).await {
-                return Ok(owner);
+                return Ok(owner?);
             }
         }
         Ok(None)

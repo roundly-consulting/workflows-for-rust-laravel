@@ -827,7 +827,7 @@ async fn refuses_a_child_subject_or_a_child_definition_of_another_owner(app: App
     let report = workflows
         .versions()
         .validate(reach.clone(), Some("document".to_owned()), None)
-        .await;
+        .await?;
     assert!(report.has(ValidationCode::UnknownDefinition, Some("kick")));
 
     // The requester is no registered subject type in Rust (PHP loads any model and fails it on

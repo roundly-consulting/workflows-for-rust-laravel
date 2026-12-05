@@ -372,3 +372,19 @@ async fn exports_a_subject_type_and_refuses_an_unknown_one(app: Application) -> 
     ));
     Ok(())
 }
+
+/// A21: as PHP's `glob('*.json')`, a symlinked file syncs and a dotfile is skipped.
+#[cfg(unix)]
+#[laravel::test(app = common::create)]
+async fn sync_follows_symlinked_files_and_skips_dotfiles(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let source = Dir::new("a21-source");
+    let target = source.write("flow", &sync_flow("Linked"), None);
+    let dir = Dir::new("a21");
+    std::os::unix::fs::symlink(&target, dir.path().join("flow.json"))?;
+    dir.raw("._flow.json", "\u{0}\u{5}binary resource fork");
+    let report = sync(&dir.path(), false, false).await?;
+    assert_eq!(report.definitions.len(), 1, "{:?}", statuses(&report));
+    assert_eq!(report.definitions[0].key.as_deref(), Some("flow"));
+    Ok(())
+}

@@ -111,13 +111,16 @@ impl MappedEvent {
     }
 }
 
-/// The mapped host events, by event type name (`triggers().events()`, the doctor's duplicates).
+/// The mapped host events, keyed by their full type path (`orders::Placed` and
+/// `invoices::Placed` stay apart, as PHP keys by class), shown by their short name
+/// (`triggers().events()`, the doctor's duplicates).
 #[derive(Debug, Clone, Default)]
 pub struct EventMappings {
     entries: Arc<RwLock<BTreeMap<String, (String, usize)>>>,
 }
 
 impl EventMappings {
+    /// Records a mapping of the event type `event` (its full path); the last one wins.
     pub(crate) fn record(&self, event: &str, key: &str) {
         let mut entries = self.entries.write().unwrap_or_else(PoisonError::into_inner);
         let entry = entries.entry(event.to_owned()).or_insert_with(|| (key.to_owned(), 0));
@@ -125,35 +128,42 @@ impl EventMappings {
         entry.1 += 1;
     }
 
+    /// The name shown for `path`: its short name, or the full path when another mapped type
+    /// shares that short name.
+    fn display(entries: &BTreeMap<String, (String, usize)>, path: &str) -> String {
+        let short = short_name(path);
+        if entries.keys().filter(|other| short_name(other) == short).count() > 1 {
+            path.to_owned()
+        } else {
+            short.to_owned()
+        }
+    }
+
     /// Event type name → workflow event key (`*` for a [`WorkflowEvent`]).
     #[must_use]
     pub fn all(&self) -> BTreeMap<String, String> {
-        self.entries
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
+        let entries = self.entries.read().unwrap_or_else(PoisonError::into_inner);
+        entries
             .iter()
-            .map(|(event, (key, _))| (event.clone(), key.clone()))
+            .map(|(event, (key, _))| (Self::display(&entries, event), key.clone()))
             .collect()
     }
 
     /// The events mapped more than once.
     #[must_use]
     pub fn duplicates(&self) -> Vec<String> {
-        self.entries
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
+        let entries = self.entries.read().unwrap_or_else(PoisonError::into_inner);
+        entries
             .iter()
             .filter(|(_, (_, count))| *count > 1)
-            .map(|(event, _)| event.clone())
+            .map(|(event, _)| Self::display(&entries, event))
             .collect()
     }
 }
 
-/// The short name of a type (`OrderPlaced`).
-pub(crate) fn basename<T: ?Sized>() -> String {
-    let full = std::any::type_name::<T>();
-    let head = full.split('<').next().unwrap_or(full);
-    head.rsplit("::").next().unwrap_or(head).to_owned()
+fn short_name(path: &str) -> &str {
+    let head = path.split('<').next().unwrap_or(path);
+    head.rsplit("::").next().unwrap_or(head)
 }
 
 fn report(result: &EmitResult) {
@@ -194,14 +204,11 @@ async fn condition_waits_exist(subject: &ModelRef) -> laravel::Result<bool> {
     let Some(id) = crate::subjects::bigint(subject) else {
         return Ok(false);
     };
-    let instances: Vec<i64> = WorkflowInstance::query()
+    let instances = laravel::db::table("workflow_instances")
+        .select(["id"])
         .filter(WorkflowInstance::subject_type.eq(subject.kind.clone()))
-        .filter(WorkflowInstance::subject_id.eq(id))
-        .pluck(WorkflowInstance::id)
-        .await?;
-    if instances.is_empty() {
-        return Ok(false);
-    }
+        .filter(WorkflowInstance::subject_id.eq(Some(id)))
+        .filter(WorkflowInstance::deleted_at.is_null());
     WorkflowWait::query()
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
         .filter(WorkflowWait::kind.eq(WaitKind::Condition))
@@ -224,8 +231,14 @@ async fn affected_by(morph: &str, columns: &[&str]) -> bool {
         .any(|field| field.is_relation_path() || columns.contains(&field.attribute()))
 }
 
-/// A subject was written: re-check its condition waits; a soft delete counts as a delete.
+/// A subject was written: re-check its condition waits; a soft delete counts as a delete. The
+/// write has committed, so a failure is reported, never returned to the host's save.
 pub(crate) async fn subject_updated<M: WorkflowSubject + Clone>(event: Event<Updated<M>>) -> laravel::Result<()> {
+    reported(updated(event).await);
+    Ok(())
+}
+
+async fn updated<M: WorkflowSubject + Clone>(event: Event<Updated<M>>) -> laravel::Result<()> {
     let columns: Vec<&str> = event.changes.columns().collect();
     let model = event.model.clone();
     let subject = host(model.clone());
@@ -256,8 +269,17 @@ pub(crate) async fn subject_written(subject: HostModel, column: &str) -> laravel
 }
 
 /// A subject was deleted: cancel its instances unless `workflows.subjects.on_deleted` keeps them.
+/// The delete has committed (PHP cancels inside it), so a failure is reported, never returned to
+/// the host's delete; the instances then fail on their next step with `subject_missing`.
 pub(crate) async fn subject_deleted<M: WorkflowSubject + Clone>(event: Event<Deleted<M>>) -> laravel::Result<()> {
-    deleted(host(event.model.clone())).await
+    reported(deleted(host(event.model.clone())).await);
+    Ok(())
+}
+
+fn reported(result: laravel::Result<()>) {
+    if let Err(error) = result {
+        laravel::report(error);
+    }
 }
 
 async fn deleted(subject: HostModel) -> laravel::Result<()> {

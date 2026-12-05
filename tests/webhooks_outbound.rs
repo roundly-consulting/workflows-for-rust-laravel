@@ -409,7 +409,7 @@ async fn validates_the_event_at_publish_against_the_webhooks_type_rule(app: Appl
                 Some("document".into()),
                 None
             )
-            .await
+            .await?
             .valid()
     );
     assert!(
@@ -419,7 +419,7 @@ async fn validates_the_event_at_publish_against_the_webhooks_type_rule(app: Appl
                 Some("document".into()),
                 None
             )
-            .await
+            .await?
             .has(ValidationCode::InvalidConfig, Some("send"))
     );
     Ok(())
@@ -443,7 +443,7 @@ async fn validates_the_event_at_publish_against_the_allow_list(app: Application)
                 Some("document".into()),
                 None
             )
-            .await
+            .await?
             .valid()
     );
     let report = versions
@@ -452,7 +452,7 @@ async fn validates_the_event_at_publish_against_the_allow_list(app: Application)
             Some("document".into()),
             None,
         )
-        .await;
+        .await?;
     assert_eq!(
         report
             .find(ValidationCode::UnknownWebhookEvent, Some("send"))
@@ -497,7 +497,7 @@ async fn skips_the_webhooks_event_rules_for_a_host_deliverer(app: Application) -
             Some("document".into()),
             None,
         )
-        .await;
+        .await?;
     assert!(report.valid(), "{report:?}");
     Ok(())
 }
@@ -529,7 +529,7 @@ async fn publishes_an_endpoint_wired_trigger_and_allows_an_endpoint_only_on_a_we
     assert!(
         versions
             .validate(endpoint_graph(json!(wired.id), "webhook"), None, None)
-            .await
+            .await?
             .valid()
     );
     let bare = graph(
@@ -543,10 +543,12 @@ async fn publishes_an_endpoint_wired_trigger_and_allows_an_endpoint_only_on_a_we
     assert!(
         versions
             .validate(bare, None, None)
-            .await
+            .await?
             .has(ValidationCode::InvalidConfig, Some("start"))
     );
-    let manual = versions.validate(endpoint_graph(json!(5), "manual"), None, None).await;
+    let manual = versions
+        .validate(endpoint_graph(json!(5), "manual"), None, None)
+        .await?;
     assert_eq!(
         manual
             .find(ValidationCode::InvalidConfig, Some("start"))

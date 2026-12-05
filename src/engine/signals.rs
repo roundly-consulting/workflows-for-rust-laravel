@@ -24,6 +24,7 @@ pub(crate) async fn send(
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
         .filter(WorkflowWait::kind.eq(WaitKind::Event))
         .filter(WorkflowWait::event_key.eq(key.to_owned()))
+        .filter(WorkflowWait::deleted_at.is_null())
         .order_by(WorkflowWait::id.asc())
         .get()
         .await?;
@@ -32,6 +33,7 @@ pub(crate) async fn send(
     for wait in waits {
         let Some(instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(wait.instance_id))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .first()
             .await?
         else {

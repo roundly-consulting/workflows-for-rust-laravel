@@ -91,3 +91,72 @@ async fn fails_a_published_version_whose_step_type_or_calendar_is_gone(app: Appl
     app.command("workflows:doctor --strict").await.assert_failed();
     Ok(())
 }
+
+/// B11: the doctor cannot see the host's verifying middleware, so it warns instead of passing.
+#[laravel::test(app = switched_on)]
+async fn warns_that_the_webhook_route_needs_a_verifier(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let found = find("webhooks").await?;
+    assert_eq!(found[0].0, DoctorLevel::Warn, "{found:?}");
+    assert!(found[0].1.contains("verifies the sender's signature"), "{found:?}");
+    Ok(())
+}
+
+/// The PHP cache check: wake's heartbeat lives in the cache, which a memory store keeps per
+/// process.
+#[laravel::test(app = common::create)]
+async fn warns_about_a_per_process_cache_store(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    assert_eq!(find("cache").await?.len(), 1);
+    Ok(())
+}
+
+/// The PHP schema check: the failure-details columns.
+#[laravel::test(app = common::create)]
+async fn warns_about_a_missing_failure_details_column(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    assert_eq!(find("schema").await?, Vec::new());
+    laravel::db::query!("ALTER TABLE workflow_instances DROP COLUMN failure_details")
+        .unprepared()
+        .await?;
+    let found = find("schema").await?;
+    assert_eq!(found.len(), 1);
+    assert!(found[0].1.contains("workflow_instances.failure_details"), "{found:?}");
+    Ok(())
+}
+
+fn without_document_listeners() -> Application {
+    common::configure_with(workflows_for_rust_laravel::WorkflowsServiceProvider::new().users::<common::User>()).create()
+}
+
+/// The PHP condition-wait check: a subject registered without the provider's listeners
+/// re-checks its conditions on the poll only.
+#[laravel::test(app = without_document_listeners)]
+async fn warns_about_condition_waits_on_an_unobserved_subject(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    workflows_for_rust_laravel::subjects::subjects()
+        .await
+        .register::<common::Document>();
+    published(
+        "watch",
+        graph(
+            vec![
+                node("start", "trigger", json!({"trigger": "manual"})),
+                node(
+                    "wait",
+                    "wait",
+                    json!({"condition": {"field": "subject.priority", "op": "equals", "value": "high"}}),
+                ),
+                node("done", "end", json!([])),
+            ],
+            &[("start", "wait", None), ("wait", "done", Some("met"))],
+            serde_json::Value::Null,
+        ),
+        None,
+        Some("document"),
+    )
+    .await?;
+    let found = find("condition waits").await?;
+    assert_eq!(found.len(), 1, "{found:?}");
+    Ok(())
+}

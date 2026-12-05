@@ -15,18 +15,20 @@ use crate::error::Result;
 use crate::events::{InstanceWaiting, StepCompleted, StepFailed, instance_ref};
 use crate::failure::FailureCode;
 use crate::graph::{Graph, Node};
-use crate::models::{StepRun, WorkflowInstance, WorkflowVersion};
+use crate::models::{StepRun, WorkflowInstance, WorkflowVersion, WorkflowWait};
 use crate::steps::{StepResult, catalogue};
 
 /// Locks the instance and the attempt (in that order, as every writer does).
 pub(crate) async fn lock(instance: i64, run: i64) -> Result<(Option<WorkflowInstance>, Option<StepRun>)> {
     let instance = WorkflowInstance::query()
         .filter(WorkflowInstance::id.eq(instance))
+        .filter(WorkflowInstance::deleted_at.is_null())
         .lock_for_update()
         .first()
         .await?;
     let run = StepRun::query()
         .filter(StepRun::id.eq(run))
+        .filter(StepRun::deleted_at.is_null())
         .lock_for_update()
         .first()
         .await?;
@@ -50,7 +52,8 @@ pub(crate) async fn execute(
     signal: Option<Signal>,
 ) -> laravel::Result<()> {
     let mut after = Vec::new();
-    Box::pin(db::transaction(async |_| {
+    // `committed`: a failing host listener of `StepCompleted` & co. never skips the advance.
+    Box::pin(crate::support::committed(async || {
         let (Some(mut instance), Some(mut run)) = lock(instance, run).await? else {
             return Ok(());
         };
@@ -97,7 +100,7 @@ pub(crate) async fn fail_expired(
         return Ok(false);
     };
     let mut after = Vec::new();
-    let failed = Box::pin(db::transaction(async |_| {
+    let failed = Box::pin(crate::support::committed(async || {
         let (Some(mut instance), Some(mut locked)) = lock(found.instance_id, found.id).await? else {
             return Ok(false);
         };
@@ -139,7 +142,11 @@ pub(crate) async fn cancel_hook(instance: &WorkflowInstance, run: &StepRun) {
     };
     let owner = runtime::owner(instance).await.ok().flatten();
     if let Ok(context) = runtime::context(instance, run, &version, graph, &node, subject, owner, None).await {
-        let _ = step.cancel(&context).await;
+        // A savepoint: on PostgreSQL a failed statement would otherwise abort the caller's
+        // transaction, and the cancel would fail after all.
+        if let Err(error) = db::transaction(async |_| step.cancel(&context).await).await {
+            tracing::warn!(step_run = run.id, error = %error, "workflows: a step's cancel hook failed");
+        }
     }
 }
 
@@ -320,11 +327,14 @@ async fn failure(
     after: &mut Vec<After>,
 ) -> Result<()> {
     fail_run(run, &failure).await?;
-    advancer::retire_waits_and_escalations(instance.id, Some(run.id)).await?;
     let step = catalogue().await.find(&node.kind);
     let policy = super::retry_policy(node, graph, step.as_ref());
     let run_as = runtime::actor(instance).await;
-    if failure.retryable && run.attempt < policy.max_attempts {
+    let retrying = failure.retryable && run.attempt < policy.max_attempts;
+    if !retrying {
+        advancer::retire_waits_and_escalations(instance.id, Some(run.id)).await?;
+    }
+    if retrying {
         let now = crate::time::now();
         let mut due = now
             .checked_add(laravel::time::SignedDuration::from_secs(super::retry_delay(
@@ -360,6 +370,15 @@ async fn failure(
             })
             .await?;
         }
+        // A one-shot event that claimed its wait while this attempt ran is handed to the retry,
+        // which delivers it once it waits again; everything else of the attempt is retired.
+        update!(WorkflowWait::query()
+            .filter(WorkflowWait::step_run_id.eq(run.id))
+            .filter(WorkflowWait::status.eq(WaitStatus::Claimed)) {
+            step_run_id: next.id,
+        })
+        .await?;
+        advancer::retire_waits_and_escalations(instance.id, Some(run.id)).await?;
         waits::retry(instance, &next, due).await?;
         let lock_version = instance.lock_version + 1;
         update!(instance {

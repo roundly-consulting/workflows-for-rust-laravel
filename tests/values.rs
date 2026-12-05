@@ -212,3 +212,21 @@ async fn resolves_paths_refs_and_relative_durations_against_a_scope(app: Applica
     );
     Ok(())
 }
+
+/// A25: as PHP's `Values::resolve`, a `{relative}` business duration counts on `weekdays`, not on
+/// the graph's default calendar.
+#[laravel::test(app = common::create)]
+async fn a_relative_business_duration_counts_on_weekdays(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let friday = "2026-11-06T10:00:00Z"
+        .parse::<laravel::time::Timestamp>()
+        .expect("instant");
+    let mut scope = ValueScope::empty(friday, "UTC");
+    scope.calendar = Some("nowhere".to_owned());
+    let resolved = resolve(&json!({"relative": {"amount": 1, "unit": "business_days"}}), &scope).await?;
+    let Resolved::Date(at) = resolved else {
+        panic!("a date: {resolved:?}");
+    };
+    assert_eq!(at.strftime("%a %H:%M").to_string(), "Mon 10:00");
+    Ok(())
+}

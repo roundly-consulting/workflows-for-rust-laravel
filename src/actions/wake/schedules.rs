@@ -57,6 +57,7 @@ async fn evaluate(id: i64, now: Timestamp) -> Result<i64> {
     db::transaction(async |_| {
         let locked = WorkflowDefinition::query()
             .filter(WorkflowDefinition::id.eq(id))
+            .filter(WorkflowDefinition::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?;

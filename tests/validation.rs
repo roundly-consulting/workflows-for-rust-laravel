@@ -22,6 +22,7 @@ async fn inspect(graph: Value, subject_type: Option<&str>) -> ValidationReport {
         .versions()
         .validate(graph, subject_type.map(str::to_owned), None)
         .await
+        .expect("validates")
 }
 
 fn codes(report: &ValidationReport) -> Vec<String> {

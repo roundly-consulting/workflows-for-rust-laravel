@@ -90,6 +90,7 @@ async fn invalid(field: &str, value: Value) -> bool {
         .versions()
         .validate(write(field, value), Some("gadget".into()), None)
         .await
+        .expect("validates")
         .has(ValidationCode::InvalidValue, Some("set"))
 }
 
@@ -215,6 +216,18 @@ async fn fails_invalid_value_for_a_value_that_does_not_fit_at_run_time(app: Appl
         let (_, status, code) = run(key, field, value).await?;
         assert_eq!(status, InstanceStatus::Failed, "{key}");
         assert_eq!(code.as_deref(), Some("invalid_value"), "{key}");
+    }
+    Ok(())
+}
+
+/// B5: a null write binds the column's own type, so PostgreSQL takes it for numeric, boolean,
+/// date and timestamp columns (it refuses a `text` NULL there).
+#[laravel::test(app = app)]
+async fn clears_every_typed_column_with_null(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    for field in ["count", "price", "active", "due_on", "starts_at", "owner"] {
+        let (_, status, failure) = run(&format!("clear-{field}"), field, Value::Null).await?;
+        assert_eq!(status, InstanceStatus::Completed, "{field}: {failure:?}");
     }
     Ok(())
 }

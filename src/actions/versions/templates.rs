@@ -93,13 +93,20 @@ impl ImportTemplate {
         let mut data = CreateDefinitionData::new(key, template.name.clone()).owner(owner);
         data.subject_type.clone_from(&template.subject_type);
         data.description.clone_from(&template.description);
-        let definition = CreateDefinition::new().execute(data).await?;
-        let Some(mut version) = drafts::find(&definition).await? else {
-            return Err(WorkflowsError::InvalidTemplate {
-                reason: "draft".to_owned(),
-            });
-        };
-        drafts::refill(&mut version, &cleared.graph, drafts::stored_flags(&cleared.flags)).await?;
+        // One transaction: a failing draft fill leaves no empty definition holding the key.
+        let (definition, version) = laravel::db::transaction(async |_| {
+            let definition = CreateDefinition::new().execute(data.clone()).await?;
+            let Some(mut version) = drafts::find(&definition).await? else {
+                return Err(WorkflowsError::InvalidTemplate {
+                    reason: "draft".to_owned(),
+                }
+                .into());
+            };
+            drafts::refill(&mut version, &cleared.graph, drafts::stored_flags(&cleared.flags)).await?;
+            Ok((definition, version))
+        })
+        .await
+        .map_err(WorkflowsError::lift)?;
         Ok(ImportResult {
             definition,
             version,

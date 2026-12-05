@@ -117,7 +117,7 @@ pub(crate) async fn run(instance: &WorkflowInstance, run: &mut StepRun, signal: 
         )
         .await;
         if let Err(error) = checked {
-            return Ok(Outcome::failed(super::map(StepError::from(error))));
+            return Ok(Outcome::failed(super::map(StepError::from(error)).await));
         }
     }
     if step.transactional() {
@@ -140,7 +140,10 @@ pub(crate) async fn invoke(
         None => step.handle(context).await,
         Some(signal) => step.resume(context, signal).await,
     };
-    outcome.map_err(super::map)
+    match outcome {
+        Ok(result) => Ok(result),
+        Err(error) => Err(super::map(error).await),
+    }
 }
 
 async fn transactional(
@@ -166,7 +169,7 @@ async fn transactional(
     .await;
     match (result, failed) {
         (Ok(result), _) => Ok(result),
-        (Err(_), Some(error)) => Err(super::map(error)),
-        (Err(error), None) => Err(super::map(StepError::Other(error))),
+        (Err(_), Some(error)) => Err(super::map(error).await),
+        (Err(error), None) => Err(super::map(StepError::Other(error)).await),
     }
 }

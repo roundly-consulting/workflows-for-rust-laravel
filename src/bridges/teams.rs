@@ -15,7 +15,8 @@ fn reference(team: &Team) -> ModelRef {
     ModelRef::new(Team::META.morph, RefKey::from(team.id.clone()))
 }
 
-/// The team an owner reference names (`None`: not a team, or gone).
+/// The team an owner reference names (`None`: not a team, or gone: deleted or trashed, as PHP's
+/// `SoftDeletes` scope reads it).
 async fn team(owner: Option<&ModelRef>) -> laravel::Result<Option<Team>> {
     let Some(owner) = owner.filter(|owner| owner.kind == Team::META.morph) else {
         return Ok(None);
@@ -23,7 +24,7 @@ async fn team(owner: Option<&ModelRef>) -> laravel::Result<Option<Team>> {
     let Ok(id) = owner.id.to_string().parse::<TeamId>() else {
         return Ok(None);
     };
-    Team::query().filter(Team::id.eq(id)).first().await
+    Team::not_trashed().filter(Team::id.eq(id)).first().await
 }
 
 /// Members only: a user outside the owning team is refused (the PHP `TeamMembership`).
@@ -32,11 +33,11 @@ pub struct TeamMembership;
 
 #[async_trait]
 impl ChecksOwnerMembership for TeamMembership {
-    async fn is_member(&self, owner: Option<&ModelRef>, user: &ModelRef) -> bool {
-        match team(owner).await {
-            Ok(Some(team)) => team.is_accessible_by(user).await.unwrap_or(false),
-            Ok(None) => owner.is_none_or(|owner| owner.kind != Team::META.morph),
-            Err(_) => false,
+    async fn is_member(&self, owner: Option<&ModelRef>, user: &ModelRef) -> laravel::Result<bool> {
+        match team(owner).await? {
+            Some(team) => Ok(team.is_accessible_by(user).await?),
+            // A team owner that is gone (deleted or trashed) has no members: fail closed.
+            None => Ok(owner.is_none_or(|owner| owner.kind != Team::META.morph)),
         }
     }
 }
@@ -56,7 +57,8 @@ impl ResolvesRoles for TeamRoles {
         if TeamsConfig::current().inherit_roles_down() {
             teams.extend(team.ancestors().await?.into_iter().map(|ancestor| ancestor.id));
         }
-        let members = Member::active(Member::query())
+        // Removed memberships are trashed: PHP's `SoftDeletes` scope drops them.
+        let members = Member::active(Member::not_trashed())
             .filter(Member::team_id.is_in(teams))
             .filter(Member::role.eq(role.to_owned()))
             .order_by(Member::id.asc())
@@ -85,10 +87,16 @@ pub(crate) fn owned_by_team<M: WorkflowSubject + BelongsToTeam>(subjects: &Subje
     let resolver: OwnerResolver = Arc::new(|subject: HostModel| {
         Box::pin(async move {
             let model = downcast::<M>(&subject)?;
-            Some(model.team().await.ok().flatten().map(|team| reference(&team)))
+            Some(
+                model
+                    .team()
+                    .await
+                    .map(|team| team.map(|team| reference(&team)))
+                    .map_err(laravel::Error::from),
+            )
         })
     });
-    subjects.resolve_owners_using(resolver);
+    subjects.resolve_owners_of(M::META.morph, resolver);
 }
 
 /// Binds the context, membership and roles.

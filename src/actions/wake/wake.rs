@@ -1,7 +1,6 @@
-use std::collections::BTreeSet;
-
 use laravel::db;
 use laravel::model::update;
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use super::{EvaluateSchedules, Reclaim};
 use crate::config::WorkflowsConfig;
@@ -39,7 +38,7 @@ impl Wake {
         let configured = WorkflowsConfig::current().wake_batch.get();
         let batch = u64::try_from(limit.unwrap_or(configured).min(configured)).unwrap_or(0);
         let reclaimed = Box::pin(Reclaim::new().execute(Some(now))).await?;
-        let paused = paused_instances(now).await?;
+        let paused = paused_owners(now).await?;
         let mut report = WakeReport::default();
         for wait in claim_waits(now, batch, &paused).await? {
             match wait.kind {
@@ -75,64 +74,68 @@ impl Wake {
     }
 }
 
-/// The due instances whose owner is paused (empty without an owner-state binding).
-async fn paused_instances(now: Timestamp) -> Result<Vec<i64>> {
+/// The owners (`type`, `id`) of due work that are paused (empty without an owner-state binding).
+/// The due ids stay in subqueries, as PHP's `Pauses::pausedInstances`: plucked, they would bind one
+/// parameter per row and fail past the driver's limit.
+async fn paused_owners(now: Timestamp) -> Result<Vec<(String, i64)>> {
     let Some(state) = crate::contracts::owner_state().await else {
         return Ok(Vec::new());
     };
-    let mut candidates: BTreeSet<i64> = WorkflowWait::query()
+    let waits = db::table("workflow_waits")
+        .select(["instance_id"])
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
         .filter(WorkflowWait::kind.is_in(DUE_KINDS))
-        .filter(WorkflowWait::due_at.le(now))
-        .pluck(WorkflowWait::instance_id)
-        .await?
-        .into_iter()
-        .collect();
-    candidates.extend(
-        WorkflowEscalation::query()
-            .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
-            .filter(WorkflowEscalation::due_at.le(now))
-            .pluck(WorkflowEscalation::instance_id)
-            .await?,
-    );
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    let instances = WorkflowInstance::query()
-        .filter(WorkflowInstance::id.is_in(candidates.into_iter().collect::<Vec<_>>()))
+        .filter(WorkflowWait::due_at.le(now));
+    let escalations = db::table("workflow_escalations")
+        .select(["instance_id"])
+        .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
+        .filter(WorkflowEscalation::due_at.le(now));
+    let owners: Vec<(String, i64)> = db::table("workflow_instances")
+        .select(["owner_type", "owner_id"])
+        .distinct()
+        .filter(WorkflowInstance::id.is_in(waits) | WorkflowInstance::id.is_in(escalations))
         .filter(WorkflowInstance::owner_type.is_not_null())
+        .filter(WorkflowInstance::owner_id.is_not_null())
         .get()
         .await?;
     let registry = crate::subjects::subjects().await;
     let mut paused = Vec::new();
-    let mut checked: Vec<(String, String, bool)> = Vec::new();
-    for instance in instances {
-        let Some(owner) = instance.owner() else {
-            continue;
-        };
-        let id = owner.id.to_string();
-        let verdict =
-            if let Some((_, _, verdict)) = checked.iter().find(|(kind, key, _)| *kind == owner.kind && *key == id) {
-                *verdict
-            } else {
-                let exists = registry.exists(&owner).await? != Some(false);
-                let verdict = exists && state.is_paused(&owner).await;
-                checked.push((owner.kind.clone(), id, verdict));
-                verdict
-            };
-        if verdict {
-            paused.push(instance.id);
+    for (kind, id) in owners {
+        let owner = ModelRef::new(kind.clone(), id);
+        if registry.exists(&owner).await? != Some(false) && state.is_paused(&owner).await {
+            paused.push((kind, id));
         }
     }
     Ok(paused)
 }
 
-async fn claim_waits(now: Timestamp, batch: u64, paused: &[i64]) -> Result<Vec<WorkflowWait>> {
-    let ids: Vec<i64> = WorkflowWait::query()
+/// The instances of `paused` owners, as a subquery.
+fn paused_instances(paused: &[(String, i64)]) -> db::Builder {
+    let mut owners = None;
+    for (kind, id) in paused {
+        let one = WorkflowInstance::owner_type.eq(kind.clone()) & WorkflowInstance::owner_id.eq(*id);
+        owners = Some(match owners {
+            None => one,
+            Some(any) => any | one,
+        });
+    }
+    let query = db::table("workflow_instances").select(["id"]);
+    match owners {
+        Some(owners) => query.filter(owners),
+        None => query,
+    }
+}
+
+async fn claim_waits(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Result<Vec<WorkflowWait>> {
+    let mut due = WorkflowWait::query()
+        .filter(WorkflowWait::deleted_at.is_null())
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
         .filter(WorkflowWait::kind.is_in(DUE_KINDS))
-        .filter(WorkflowWait::due_at.le(now))
-        .filter(WorkflowWait::instance_id.is_not_in(paused.to_vec()))
+        .filter(WorkflowWait::due_at.le(now));
+    if !paused.is_empty() {
+        due = due.filter(WorkflowWait::instance_id.is_not_in(paused_instances(paused)));
+    }
+    let ids: Vec<i64> = due
         .order_by(WorkflowWait::due_at.asc())
         .order_by(WorkflowWait::id.asc())
         .limit(batch)
@@ -160,11 +163,15 @@ async fn claim_waits(now: Timestamp, batch: u64, paused: &[i64]) -> Result<Vec<W
         .await?)
 }
 
-async fn claim_escalations(now: Timestamp, batch: u64, paused: &[i64]) -> Result<Vec<WorkflowEscalation>> {
-    let ids: Vec<i64> = WorkflowEscalation::query()
+async fn claim_escalations(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Result<Vec<WorkflowEscalation>> {
+    let mut due = WorkflowEscalation::query()
+        .filter(WorkflowEscalation::deleted_at.is_null())
         .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
-        .filter(WorkflowEscalation::due_at.le(now))
-        .filter(WorkflowEscalation::instance_id.is_not_in(paused.to_vec()))
+        .filter(WorkflowEscalation::due_at.le(now));
+    if !paused.is_empty() {
+        due = due.filter(WorkflowEscalation::instance_id.is_not_in(paused_instances(paused)));
+    }
+    let ids: Vec<i64> = due
         .order_by(WorkflowEscalation::due_at.asc())
         .order_by(WorkflowEscalation::id.asc())
         .limit(batch)

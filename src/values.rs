@@ -208,7 +208,9 @@ pub async fn resolve(value: &Value, scope: &ValueScope) -> Result<Resolved> {
             &duration,
             scope.now,
             &scope.timezone,
-            scope.calendar.as_deref(),
+            // PHP `Values::resolve` passes no default calendar, so business units without their
+            // own `calendar` count on `weekdays`, not the graph's `settings.calendar` (port.md §8).
+            None,
             scope.owner.as_ref(),
         )
         .await?;

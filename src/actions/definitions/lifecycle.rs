@@ -28,14 +28,17 @@ pub(crate) fn valid_key(key: &str) -> bool {
 async fn reload(id: i64) -> Result<WorkflowDefinition> {
     WorkflowDefinition::query()
         .filter(WorkflowDefinition::id.eq(id))
+        .filter(WorkflowDefinition::deleted_at.is_null())
         .first()
         .await?
         .ok_or_else(|| WorkflowsError::InvalidUsage("the definition is gone".to_owned()))
 }
 
 async fn lock(id: i64) -> laravel::Result<WorkflowDefinition> {
+    // A trashed definition can't be saved or published (PHP's `firstOrFail` under `SoftDeletes`).
     WorkflowDefinition::query()
         .filter(WorkflowDefinition::id.eq(id))
+        .filter(WorkflowDefinition::deleted_at.is_null())
         .lock_for_update()
         .first()
         .await?
@@ -142,12 +145,17 @@ impl SaveDraft {
         })
         .await
         .map_err(WorkflowsError::lift)?;
-        DraftSaved {
+        // The draft is saved: a failing host listener is reported, not returned (a retry would
+        // only meet `DraftConflict`).
+        if let Err(error) = (DraftSaved {
             definition: definition.clone(),
             version: draft.clone(),
-        }
+        })
         .dispatch()
-        .await?;
+        .await
+        {
+            laravel::report(error);
+        }
         Ok(draft)
     }
 }
@@ -211,7 +219,7 @@ impl PublishVersion {
                     &draft.flags(),
                     Some(&locked.key),
                 )
-                .await;
+                .await?;
             if !report.valid() {
                 return Err(WorkflowsError::InvalidGraph(Box::new(report)).into());
             }
@@ -308,11 +316,15 @@ impl RetireDefinition {
             status: DefinitionStatus::Retired
         })
         .await?;
-        DefinitionRetired {
+        // Retired already: a failing host listener is reported, not returned.
+        if let Err(error) = (DefinitionRetired {
             definition: definition.clone(),
-        }
+        })
         .dispatch()
-        .await?;
+        .await
+        {
+            laravel::report(error);
+        }
         Ok(definition)
     }
 }

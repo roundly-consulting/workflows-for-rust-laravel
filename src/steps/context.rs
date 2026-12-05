@@ -352,17 +352,34 @@ where
     if let Some(row) = effect_row(&digest).await? {
         return Ok(recorded(Some(row)));
     }
-    let value = effect().await?;
-    let stored = crate::failure::php_value(json!({"value": value.clone()}));
-    let inserted = WorkflowIdempotencyKey::create()
-        .scope("effect")
-        .key(digest.clone())
-        .instance_id(Some(instance_id))
-        .result(Some(stored))
-        .created_at(Some(crate::time::now()))
-        .await;
+    // The effect and its ledger row commit together (a savepoint inside a transactional step), so
+    // an effect whose row fails to land rolls back with it and a retry never runs it twice.
+    let mut failure: Option<StepError> = None;
+    let key = digest.clone();
+    let inserted = db::transaction(async |_| {
+        let value = match effect().await {
+            Ok(value) => value,
+            Err(error) => {
+                failure = Some(error);
+                return Err(laravel::Error::msg("workflows: the effect failed"));
+            }
+        };
+        let stored = crate::failure::php_value(json!({"value": value.clone()}));
+        WorkflowIdempotencyKey::create()
+            .scope("effect")
+            .key(key)
+            .instance_id(Some(instance_id))
+            .result(Some(stored))
+            .created_at(Some(crate::time::now()))
+            .await?;
+        Ok(value)
+    })
+    .await;
+    if let Some(error) = failure {
+        return Err(error);
+    }
     match inserted {
-        Ok(_) => Ok(value),
+        Ok(value) => Ok(value),
         Err(error) if db::is_unique_violation(&error) => Ok(recorded(effect_row(&digest).await?)),
         Err(error) => Err(StepError::from(error)),
     }
@@ -477,7 +494,7 @@ pub(crate) async fn resolve_parties(
         let Some(user) = single else {
             continue;
         };
-        if members && !membership.is_member(scope.owner.as_ref(), &user).await {
+        if members && !membership.is_member(scope.owner.as_ref(), &user).await? {
             continue;
         }
         let identity = format!("{}:{}", user.kind, user.id);
@@ -488,9 +505,9 @@ pub(crate) async fn resolve_parties(
     let mut people = Vec::new();
     for identity in order {
         if let Some(person) = resolved.remove(&identity) {
-            if let Some(model) = subjects.load(&person).await?
-                && model.trashed()
-            {
+            // `exists` knows the user model too, so a trashed or deleted user named by a role or
+            // a field is dropped, as PHP drops every trashed model.
+            if subjects.exists(&person).await? == Some(false) {
                 continue;
             }
             people.push(person);

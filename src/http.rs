@@ -9,17 +9,34 @@ use crate::config::WorkflowsConfig;
 use crate::handles::workflows;
 use crate::support::{PhpJson, php_json};
 
-/// The route's name, as the PHP twin names it.
+/// The PHP twin's route name. Laravel Rust names a route by its handler, so link to this one
+/// with `laravel::routing::url::route(workflows_for_rust_laravel::http::start, hook)`.
 pub const ROUTE: &str = "workflows.webhooks.start";
 
 /// Mounts `POST {prefix}/hooks/{hook}` (`WORKFLOWS_WEBHOOKS_PREFIX`) when
-/// `WORKFLOWS_WEBHOOKS_ENABLED` is on. Mount it inside a group whose middleware verifies the
-/// sender's signature: the route trusts every request that reaches it. Routes are built before
+/// `WORKFLOWS_WEBHOOKS_ENABLED` is on. The provider never mounts it: the host does, **inside a
+/// group whose middleware verifies the sender's signature**, because the route trusts every
+/// request that reaches it (PHP refuses to register it without `verify_middleware`; here the host
+/// owns that check, and `workflows:doctor` warns that it cannot see it). Routes are built before
 /// the app runs, so it reads the settings from the configuration `with_routing` hands over.
 ///
 /// ```no_run
+/// use laravel::http::{Middleware, Next, Request, Response};
+///
+/// /// The host's signature check (an HMAC of the body against a shared secret, say).
+/// struct VerifySignature;
+///
+/// impl Middleware for VerifySignature {
+///     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+///         let signed = request.header("x-signature").is_some(); // verify it for real
+///         laravel::abort_unless(signed, 401)?;
+///         Ok(next.run(request).await)
+///     }
+/// }
+///
 /// laravel::Application::configure().with_routing(|routing, config| {
-///     routing.api(workflows_for_rust_laravel::http::routes(config));
+///     let hooks = workflows_for_rust_laravel::http::routes(config);
+///     routing.api(move |route| route.middleware(VerifySignature).group(hooks));
 /// });
 /// ```
 pub fn routes(config: &laravel::config::Config) -> impl FnOnce(&mut Router) + 'static {
@@ -97,6 +114,12 @@ pub async fn start(
         .await
     {
         Ok(result) => result,
+        // Infrastructure failures go to the host's error handler, never to the sender: their text
+        // names tables and drivers (PHP catches only `WorkflowsException`).
+        Err(crate::WorkflowsError::Framework(error)) => return Err(error),
+        Err(error @ (crate::WorkflowsError::InvalidUsage(_) | crate::WorkflowsError::InvalidConfiguration(_))) => {
+            return Err(laravel::Error::from(error));
+        }
         Err(error) => {
             let code = error.code();
             let status = match code {

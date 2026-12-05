@@ -20,11 +20,18 @@ struct Claimed {
 }
 
 async fn load(run: i64) -> laravel::Result<Option<(WorkflowInstance, StepRun)>> {
-    let Some(run) = StepRun::query().filter(StepRun::id.eq(run)).first().await? else {
+    // Trashed rows are gone, as PHP's `SoftDeletes` scope reads them: a host-trashed instance stops.
+    let Some(run) = StepRun::query()
+        .filter(StepRun::id.eq(run))
+        .filter(StepRun::deleted_at.is_null())
+        .first()
+        .await?
+    else {
         return Ok(None);
     };
     let instance = WorkflowInstance::query()
         .filter(WorkflowInstance::id.eq(run.instance_id))
+        .filter(WorkflowInstance::deleted_at.is_null())
         .first()
         .await?;
     Ok(instance.map(|instance| (instance, run)))
@@ -75,6 +82,7 @@ async fn claim_run(instance: i64, run: i64) -> laravel::Result<Option<Claimed>> 
     db::transaction(async |_| {
         let Some(mut instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(instance))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?
@@ -86,6 +94,7 @@ async fn claim_run(instance: i64, run: i64) -> laravel::Result<Option<Claimed>> 
         }
         let Some(mut run) = StepRun::query()
             .filter(StepRun::id.eq(run))
+            .filter(StepRun::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?
@@ -191,6 +200,13 @@ async fn claim_resume(
         if instance.status.is_active() && run.status == StepRunStatus::Running {
             return Ok(None);
         }
+        // A claimed event handed to a queued retry waits for that attempt to wait again.
+        if instance.status.is_active()
+            && run.status == StepRunStatus::Queued
+            && wait.as_ref().is_some_and(|wait| wait.status == WaitStatus::Claimed)
+        {
+            return Ok(None);
+        }
         let open = |wait: &WorkflowWait| matches!(wait.status, WaitStatus::Pending | WaitStatus::Claimed);
         if !instance.status.is_active() || run.status != StepRunStatus::Waiting {
             if let Some(mut wait) = wait
@@ -225,6 +241,23 @@ async fn claim_resume(
                 })
                 .await?;
                 return Ok(None);
+            }
+            // An event that claimed its wait before this deadline arrived in time: it wins over
+            // the timeout or timer, even when its resume job runs later.
+            if matches!(wait.kind, WaitKind::Timeout | WaitKind::Timer)
+                && let Some(due) = wait.due_at
+                && let Some(event) = WorkflowWait::query()
+                    .filter(WorkflowWait::step_run_id.eq(run.id))
+                    .filter(WorkflowWait::kind.eq(WaitKind::Event))
+                    .filter(WorkflowWait::status.eq(WaitStatus::Claimed))
+                    .filter(WorkflowWait::claimed_at.le(due))
+                    .order_by(WorkflowWait::claimed_at.asc())
+                    .order_by(WorkflowWait::id.asc())
+                    .lock_for_update()
+                    .first()
+                    .await?
+            {
+                wait = event;
             }
             update!(wait {
                 status: WaitStatus::Fired,

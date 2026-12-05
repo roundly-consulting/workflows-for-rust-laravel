@@ -88,10 +88,9 @@ impl RecordedOperation {
 /// A test double for [`WorkflowsApi`]: records every mutating operation and, unless
 /// [`passthrough`](Self::passthrough) is on, answers with a stand-in instead of running it.
 ///
-/// Operations that return a stored model (create, edit, publish, retire, activate, restore,
-/// discard, resolve flag, rotate webhook, import) always run the real manager after recording:
-/// a Laravel Rust model can't exist unsaved, so there is no stand-in to hand back. Reads (dry
-/// runs, validation, diffs, overlays, exports) always run and are not recorded.
+/// Operations that return a stored model (create, edit, publish, retire, activate, restore, …)
+/// answer with an unsaved stand-in model (id 0) built from their arguments. Reads (dry runs,
+/// validation, diffs, overlays, exports) always run and are not recorded.
 ///
 /// ```ignore
 /// let fake = Arc::new(WorkflowsFake::default());
@@ -1019,7 +1018,7 @@ impl WorkflowsApi for WorkflowsFake {
         owner: Option<ModelRef>,
         review_flags: Vec<ReviewFlag>,
         definition_key: Option<String>,
-    ) -> ValidationReport {
+    ) -> Result<ValidationReport> {
         self.real
             .validate(graph, subject_type, owner, review_flags, definition_key)
             .await

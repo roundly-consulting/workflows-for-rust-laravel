@@ -271,8 +271,10 @@ impl ApprovalStep {
         let Some(id) = id else {
             return Ok(None);
         };
+        // A trashed round is gone, as PHP's `SoftDeletes` scope reads it.
         Ok(ApprovalRequest::query()
             .filter(ApprovalRequest::id.eq(id))
+            .filter(ApprovalRequest::kept())
             .first()
             .await?)
     }
@@ -591,13 +593,18 @@ async fn reassign(context: &StepContext, to: &[PartyReference]) -> Result<(), St
     Ok(())
 }
 
-/// Signals the step waiting on a resolved round (the PHP `SignalResolvedApproval`).
+/// Signals the step waiting on a resolved round (the PHP `SignalResolvedApproval`). After the
+/// decider's commit only (`ApprovalRequestResolved` dispatches inside it), so it never locks an
+/// instance from inside that transaction and a failure never rolls the decision back.
 async fn signal(event: Event<ApprovalRequestResolved>) -> laravel::Result<()> {
-    crate::handles::workflows()
-        .await
-        .signal(format!("{PREFIX}{}", event.request.id), None, Map::new())
-        .await?;
-    Ok(())
+    let key = format!("{PREFIX}{}", event.request.id);
+    laravel::db::after_commit(move || async move {
+        if let Err(error) = crate::engine::signals::send(&key, None, Map::new(), None, true).await {
+            laravel::report(error);
+        }
+        Ok(())
+    })
+    .await
 }
 
 fn failures(error: &laravel::Error) -> Option<StepFailure> {
@@ -636,10 +643,14 @@ fn failures(error: &laravel::Error) -> Option<StepFailure> {
 }
 
 /// Registers the step, the signal listener and the error mapping.
-pub(crate) fn register(app: &mut laravel::container::Registrar, catalogue: &StepCatalogue) {
+pub(crate) fn register(
+    app: &mut laravel::container::Registrar,
+    catalogue: &StepCatalogue,
+    mappers: &crate::engine::ExceptionMappers,
+) {
     if let Err(error) = catalogue.register_builtin(Arc::new(ApprovalStep)) {
         catalogue.record(error);
     }
     app.events().listen(signal);
-    crate::engine::map_exceptions(Arc::new(failures));
+    mappers.register(Arc::new(failures));
 }

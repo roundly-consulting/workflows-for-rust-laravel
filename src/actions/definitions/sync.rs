@@ -40,10 +40,17 @@ impl SyncDefinitions {
             let mut entries = tokio::fs::read_dir(path)
                 .await
                 .map_err(|error| WorkflowsError::InvalidUsage(error.to_string()))?;
-            while let Ok(Some(entry)) = entries.next_entry().await {
+            // PHP `glob('*.json')`: no dotfiles, symlinked files followed, a read error surfaces.
+            while let Some(entry) = entries
+                .next_entry()
+                .await
+                .map_err(|error| WorkflowsError::InvalidUsage(error.to_string()))?
+            {
                 let file = entry.path();
-                if file.extension().is_some_and(|extension| extension == "json")
-                    && entry.file_type().await.is_ok_and(|kind| kind.is_file())
+                let hidden = entry.file_name().to_string_lossy().starts_with('.');
+                if !hidden
+                    && file.extension().is_some_and(|extension| extension == "json")
+                    && tokio::fs::metadata(&file).await.is_ok_and(|meta| meta.is_file())
                 {
                     files.push(file);
                 }
@@ -228,7 +235,7 @@ async fn planned(
             &[],
             Some(&template.key),
         )
-        .await;
+        .await?;
     if report.valid() {
         return Ok(SyncedDefinition {
             draft_overwritten: overwrites,

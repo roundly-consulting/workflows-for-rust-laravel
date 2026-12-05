@@ -39,21 +39,30 @@ pub(crate) fn map(value: Option<&Value>) -> Map<String, Value> {
     value.and_then(crate::graph::php_object).unwrap_or_default()
 }
 
-/// The child `key` of a PHP array (a list by its index).
+/// The child `key` of a PHP array (a list by its index). Only a plain decimal key is an index:
+/// PHP keeps `01` and `+1` as string keys, which a list never has.
 pub(crate) fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     match value {
         Value::Object(map) => map.get(key),
-        Value::Array(list) => key.parse::<usize>().ok().and_then(|index| list.get(index)),
+        Value::Array(list) => key
+            .parse::<usize>()
+            .ok()
+            .filter(|index| index.to_string() == key)
+            .and_then(|index| list.get(index)),
         _ => None,
     }
 }
 
 /// Laravel's `Arr::get($array, 'a.b')`: the dotted path into `value`, or `None`. A key that
-/// exists whole (dots included) wins, as in PHP.
+/// exists whole (dots included) at the top wins, as in PHP; below it, each segment is one key.
 pub(crate) fn get<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     if let Some(found) = child(value, path) {
         return Some(found);
     }
+    walk(value, path)
+}
+
+fn walk<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     let mut current = value;
     for segment in path.split('.') {
         current = child(current, segment)?;
@@ -67,7 +76,7 @@ pub(crate) fn get_in<'a>(map: &'a Map<String, Value>, path: &str) -> Option<&'a 
         return Some(found);
     }
     let (first, rest) = path.split_once('.')?;
-    get(map.get(first)?, rest)
+    walk(map.get(first)?, rest)
 }
 
 /// PHP's `(string)` of a scalar (`true` → `1`, `false`/`null` → empty).
@@ -122,6 +131,8 @@ fn nesting(value: &Value) -> usize {
 
 /// PHP `json_decode($json, true, $depth, JSON_THROW_ON_ERROR)`: the value, or PHP's error message.
 pub(crate) fn json_decode(bytes: &[u8], depth: usize) -> Result<Value, String> {
+    // serde_json stops at 128 levels where PHP reads up to `depth`. The stored JSON columns are
+    // read back through serde too, so the lower limit stands (port.md §8).
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Syntax error".to_owned())?;
     if nesting(&value) >= depth {
         return Err("Maximum stack depth exceeded".to_owned());

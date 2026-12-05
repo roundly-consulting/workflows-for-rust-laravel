@@ -134,6 +134,26 @@ impl WorkflowInstance {
     pub fn trigger(&self) -> Map<String, Value> {
         super::object(self.trigger_payload.as_ref().and_then(|payload| payload.get("trigger")))
     }
+
+    /// The node ids this instance visited, in order (each visit once, retries collapsed).
+    ///
+    /// # Errors
+    ///
+    /// A query failure.
+    pub async fn path(&self) -> laravel::Result<Vec<String>> {
+        let runs: Vec<(String, i64)> = laravel::db::table("workflow_step_runs")
+            .select(["node_id", "visit"])
+            .filter(crate::models::StepRun::instance_id.eq(self.id))
+            .order_by(crate::models::StepRun::id.asc())
+            .get()
+            .await?;
+        let mut seen = std::collections::BTreeSet::new();
+        Ok(runs
+            .into_iter()
+            .filter(|(node, visit)| seen.insert((node.clone(), *visit)))
+            .map(|(node, _)| node)
+            .collect())
+    }
 }
 
 pub(crate) fn reference(kind: Option<&String>, id: Option<i64>) -> Option<ModelRef> {

@@ -18,8 +18,19 @@ fn date(value: Option<Timestamp>) -> Option<String> {
     value.map(crate::time::iso)
 }
 
+/// A stored morph as PHP's `class_basename` of its model: the studly morph (`user` → `User`,
+/// `purchase_request` → `PurchaseRequest`), which is the model's type name under the default
+/// `#[model]` morph. A PHP class path keeps only its last segment.
 fn basename(kind: &str) -> String {
-    kind.rsplit('\\').next().unwrap_or(kind).to_owned()
+    let last = kind.rsplit('\\').next().unwrap_or(kind);
+    last.split(['_', '-'])
+        .map(|word| {
+            let mut characters = word.chars();
+            characters.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(characters).collect::<String>()
+            })
+        })
+        .collect()
 }
 
 /// Exports every definition, version and run of one owner.

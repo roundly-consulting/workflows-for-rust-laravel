@@ -157,12 +157,15 @@ fn contains(left: &Resolved, right: &Resolved, insensitive: bool) -> bool {
     let Some(right) = right.json() else {
         return false;
     };
+    let member = |item: &Value| {
+        crate::php::is_scalar(item)
+            && crate::php::is_scalar(right)
+            && crate::php::string(item) == crate::php::string(right)
+    };
     match left.json() {
-        Some(Value::Array(items)) => items.iter().any(|item| {
-            crate::php::is_scalar(item)
-                && crate::php::is_scalar(right)
-                && crate::php::string(item) == crate::php::string(right)
-        }),
+        Some(Value::Array(items)) => items.iter().any(member),
+        // A JSON object is a PHP array too: its values count.
+        Some(Value::Object(map)) => map.values().any(member),
         Some(Value::String(text)) => {
             let Some(needle) =
                 crate::php::string(right).filter(|needle| crate::php::is_scalar(right) && !needle.is_empty())

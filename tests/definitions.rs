@@ -246,7 +246,7 @@ async fn validation_reports_every_broken_rule(app: Application) -> laravel::Resu
         let report = workflows
             .versions()
             .validate(graph.clone(), Some("document".into()), None)
-            .await;
+            .await?;
         assert!(!report.valid(), "{code:?} should fail: {graph}");
         assert!(
             report.has(code, None),
@@ -265,7 +265,7 @@ async fn validation_reports_every_broken_rule(app: Application) -> laravel::Resu
     let report = workflows
         .versions()
         .validate(common::review_graph(7), Some("document".into()), None)
-        .await;
+        .await?;
     // The review graph is sound apart from its child workflow, which this test never creates.
     let codes: Vec<ValidationCode> = report.errors.iter().map(|error| error.code).collect();
     assert_eq!(codes, vec![ValidationCode::UnknownDefinition]);

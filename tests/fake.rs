@@ -394,7 +394,7 @@ async fn builds_graphs_under_the_fake(app: Application) -> laravel::Result<()> {
         .trigger("start", workflows_for_rust_laravel::graph::build::Trigger::manual([]))
         .end("done", None, None)
         .chain(&["start", "done"]);
-    assert!(workflows.versions().validate_built(&graph, None, None).await.valid());
+    assert!(workflows.versions().validate_built(&graph, None, None).await?.valid());
     fake.assert_nothing_recorded();
     Ok(())
 }

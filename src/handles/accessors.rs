@@ -131,12 +131,16 @@ impl VersionsAccessor {
     }
 
     /// Validates `graph`.
+    ///
+    /// # Errors
+    ///
+    /// The host's dynamic fields failing to resolve for `owner`.
     pub async fn validate(
         &self,
         graph: Value,
         subject_type: Option<String>,
         owner: Option<ModelRef>,
-    ) -> ValidationReport {
+    ) -> Result<ValidationReport> {
         self.workflows
             .api()
             .validate(graph, subject_type, owner, Vec::new(), None)
@@ -144,12 +148,16 @@ impl VersionsAccessor {
     }
 
     /// Validates a built graph.
+    ///
+    /// # Errors
+    ///
+    /// As [`validate`](Self::validate).
     pub async fn validate_built(
         &self,
         graph: &GraphBuilder,
         subject_type: Option<String>,
         owner: Option<ModelRef>,
-    ) -> ValidationReport {
+    ) -> Result<ValidationReport> {
         self.validate(graph.to_value(), subject_type, owner).await
     }
 
@@ -265,6 +273,7 @@ impl InstancesAccessor {
         if is_ulid(id)
             && let Some(instance) = WorkflowInstance::query()
                 .filter(WorkflowInstance::ulid.eq(id.to_uppercase()))
+                .filter(WorkflowInstance::deleted_at.is_null())
                 .first()
                 .await?
         {
@@ -276,6 +285,7 @@ impl InstancesAccessor {
         };
         Ok(WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(key))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .first()
             .await?)
     }

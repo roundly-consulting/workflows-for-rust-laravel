@@ -197,8 +197,10 @@ async fn gives_each_owner_its_own_dynamic_fields_in_validation_and_the_pickers(
     let versions = workflows().await.versions();
     let for_acme = versions
         .validate(graph.clone(), Some("ticket".into()), Some(r(&acme)))
-        .await;
-    let for_globex = versions.validate(graph, Some("ticket".into()), Some(r(&globex))).await;
+        .await?;
+    let for_globex = versions
+        .validate(graph, Some("ticket".into()), Some(r(&globex)))
+        .await?;
     assert!(for_acme.valid(), "{for_acme:?}");
     assert!(for_globex.has(ValidationCode::UnknownField, Some("check")));
     let subjects = workflows().await.subjects();
@@ -298,7 +300,7 @@ async fn refuses_another_owners_field_an_owner_only_field_app_wide_and_a_dynamic
                 Some("ticket".into()),
                 None
             )
-            .await
+            .await?
             .has(ValidationCode::UnknownField, Some("check"))
     );
     let write = graph(
@@ -313,7 +315,7 @@ async fn refuses_another_owners_field_an_owner_only_field_app_wide_and_a_dynamic
     assert!(
         versions
             .validate(write, Some("ticket".into()), Some(r(&acme)))
-            .await
+            .await?
             .has(ValidationCode::FieldNotWritable, Some("set"))
     );
     let exported = workflows.subjects().export("ticket", Some(&r(&acme))).await?;
@@ -399,5 +401,31 @@ async fn treats_every_change_of_a_subject_with_dynamic_fields_as_a_possible_cond
         .await?
         .expect("instance");
     assert_eq!(fresh.status.as_str(), "completed");
+    Ok(())
+}
+
+/// B27: a dynamic-fields failure is an error, never a report of `unknown_field`s.
+#[laravel::test(app = app)]
+async fn validation_surfaces_a_failing_dynamic_fields_resolver(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let acme = tenant(
+        "Acme",
+        json!([{"name": "Bad Name", "type": "string", "label": "Bad"}]),
+        None,
+    )
+    .await?;
+    let result = workflows()
+        .await
+        .versions()
+        .validate(
+            branching(json!({"field": "subject.title", "op": "equals", "value": "x"})),
+            Some("ticket".into()),
+            Some(r(&acme)),
+        )
+        .await;
+    assert!(
+        matches!(result, Err(WorkflowsError::InvalidConfiguration(_))),
+        "{result:?}"
+    );
     Ok(())
 }

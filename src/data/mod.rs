@@ -13,7 +13,7 @@ mod wake;
 pub use catalogue::{CatalogueEntry, CatalogueExport, InstanceDetail};
 pub use dry_run::{DryRunData, DryRunResult, DryRunStep, WouldBeAction};
 pub use emit::{EmitData, EmitFailure, EmitResult, WebhookDelivery};
-pub use engine::{Actor, PartyReference, RetryPolicy, SideEffect, Signal, TransitionOutcome};
+pub use engine::{Actor, MAX_BACKOFF_SECONDS, PartyReference, RetryPolicy, SideEffect, Signal, TransitionOutcome};
 pub use owners::{ExportedDefinition, ExportedVersion, OWNER_EXPORT_SCHEMA, OwnerExport, PruneReport, RunSummary};
 pub use start::{StartData, StartResult};
 pub use validation::{EdgeReference, ReviewFlag, ValidationError, ValidationReport};

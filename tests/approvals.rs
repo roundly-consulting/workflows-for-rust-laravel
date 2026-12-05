@@ -335,6 +335,7 @@ async fn validates_approval_configs(app: Application) -> laravel::Result<()> {
             versions
                 .validate(flow(config, json!([]), false), Some("document".into()), Some(owner))
                 .await
+                .expect("validates")
         }
     };
     assert!(
@@ -602,5 +603,64 @@ async fn falls_back_to_close_and_reopen_for_a_flat_round(app: Application) -> la
     assert_eq!(all[1].expires_at, first.expires_at);
     assert_waiting_at(&instance, "approve").await;
     assert_eq!(fresh(&instance).await?.owner_id, Some(company.id));
+    Ok(())
+}
+
+/// B8: a trashed user named by a field is no approver.
+#[laravel::test(app = common::create_with_approvals)]
+async fn a_trashed_user_is_no_approver(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let mut gone = common::user("Gone").await?;
+    update!(gone {
+        deleted_at: Some(workflows_for_rust_laravel::time::now())
+    })
+    .await?;
+    let Approving { instance, .. } = approving(field_approver(), Some(&gone), json!([]), false).await?;
+    assert_failed_with(&instance, "no_approvers", None).await;
+    Ok(())
+}
+
+/// A18 / B13: a round the host trashed is not the step's round: the next look at it fails
+/// `approval_missing`, as PHP's relation reads null.
+#[laravel::test(app = common::create_with_approvals)]
+async fn a_trashed_round_is_missing(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let approver = common::user("Adam").await?;
+    let Approving { instance, .. } = approving(field_approver(), Some(&approver), json!([]), false).await?;
+    let mut round = sole_round().await?;
+    update!(round {
+        deleted_at: Some(workflows_for_rust_laravel::time::now())
+    })
+    .await?;
+    // A probe resume looks at the round again.
+    let mut run = run_of(&instance, "approve").await?;
+    update!(run {
+        probe_pushed_at: Some("2026-11-01T09:00:00Z".parse::<Timestamp>().expect("instant"))
+    })
+    .await?;
+    travel_and_wake(&app, 1.hours()).await?;
+    assert_failed_with(&fresh(&instance).await?, "approval_missing", None).await;
+    Ok(())
+}
+
+/// B17: the decision commits first; a failing workflow signal never rolls it back.
+#[laravel::test(app = common::create_with_approvals)]
+async fn a_failing_signal_never_rolls_the_decision_back(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let approver = common::user("Adam").await?;
+    let Approving { request, .. } = approving(field_approver(), Some(&approver), json!([]), false).await?;
+    let round = sole_round().await?;
+    laravel::db::query!("ALTER TABLE workflow_waits RENAME TO workflow_waits_gone")
+        .unprepared()
+        .await?;
+    let decided = approvals()
+        .await?
+        .approve(Approve::new(r(&request), r(&approver)).within(&round))
+        .await;
+    laravel::db::query!("ALTER TABLE workflow_waits_gone RENAME TO workflow_waits")
+        .unprepared()
+        .await?;
+    assert!(decided.is_ok(), "{decided:?}");
+    assert_eq!(sole_round().await?.status, ApprovalStatus::Approved);
     Ok(())
 }

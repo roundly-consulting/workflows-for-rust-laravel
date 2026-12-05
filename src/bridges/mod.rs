@@ -121,17 +121,18 @@ pub(crate) fn register(
     catalogue: &crate::steps::StepCatalogue,
     calendars: &crate::calendars::CalendarRegistry,
     escalations: &crate::engine::escalations::EscalationActions,
+    mappers: &crate::engine::ExceptionMappers,
 ) {
     #[cfg(feature = "approvals")]
-    approvals::register(app, catalogue);
+    approvals::register(app, catalogue, mappers);
     #[cfg(feature = "lifecycle")]
-    lifecycle::register(app);
+    lifecycle::register(app, mappers);
     #[cfg(feature = "notifications")]
-    notifications::register(catalogue, escalations);
+    notifications::register(catalogue, escalations, mappers);
     #[cfg(feature = "opening-hours")]
     opening_hours::register(calendars);
     #[cfg(feature = "teams")]
     teams::register(app);
     #[cfg(feature = "webhooks")]
-    webhooks::register(app);
+    webhooks::register(app, mappers);
 }

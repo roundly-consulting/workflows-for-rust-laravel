@@ -111,17 +111,10 @@ fn write_value(out: &mut String, value: &Value, flags: PhpJson, depth: usize) {
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
         Value::Number(number) => {
             if number.is_f64() {
-                let float = number.as_f64().unwrap_or_default();
-                if float.fract() == 0.0 && float.abs() < 1e15 {
-                    #[allow(clippy::cast_possible_truncation)]
-                    let int = float as i64;
-                    out.push_str(&int.to_string());
-                    if flags.preserve_zero_fraction {
-                        out.push_str(".0");
-                    }
-                } else {
-                    out.push_str(&number.to_string());
-                }
+                out.push_str(&php_float(
+                    number.as_f64().unwrap_or_default(),
+                    flags.preserve_zero_fraction,
+                ));
             } else {
                 out.push_str(&number.to_string());
             }
@@ -130,6 +123,35 @@ fn write_value(out: &mut String, value: &Value, flags: PhpJson, depth: usize) {
         Value::Array(list) => write_list(out, list.iter(), list.len(), flags, depth),
         Value::Object(map) if map.is_empty() => out.push_str("[]"),
         Value::Object(map) => write_map(out, map, flags, depth),
+    }
+}
+
+/// A float as PHP's `json_encode` prints it (`serialize_precision = -1`): the shortest round-trip
+/// digits, in exponent form (`1.0e+20`, `2.5e-5`) when the decimal point sits more than 17 places
+/// right or more than 3 places left of the first digit (`zend_gcvt`), else in fixed form.
+pub(crate) fn php_float(float: f64, zero_fraction: bool) -> String {
+    let fraction = if zero_fraction { ".0" } else { "" };
+    if float == 0.0 {
+        let sign = if float.is_sign_negative() { "-" } else { "" };
+        return format!("{sign}0{fraction}");
+    }
+    let scientific = format!("{float:e}");
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific.as_str(), "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    if !(-4..17).contains(&exponent) {
+        let mantissa = if mantissa.contains('.') {
+            mantissa.to_owned()
+        } else {
+            format!("{mantissa}.0")
+        };
+        let sign = if exponent < 0 { '-' } else { '+' };
+        return format!("{mantissa}e{sign}{}", exponent.unsigned_abs());
+    }
+    let fixed = format!("{float}");
+    if fixed.contains('.') {
+        fixed
+    } else {
+        format!("{fixed}{fraction}")
     }
 }
 
@@ -353,3 +375,31 @@ impl StepType for {{ class }} {
     }
 }
 "#;
+
+/// Runs `work` in a transaction. When the work committed but an after-commit callback failed (a
+/// host listener of a package event, a job dispatch), the data stands: the failure is reported and
+/// the committed value comes back, so the caller neither retries a write that landed nor skips the
+/// work that follows the commit.
+pub(crate) async fn committed<T, F>(work: F) -> laravel::Result<T>
+where
+    T: Clone,
+    F: AsyncFnOnce() -> laravel::Result<T>,
+{
+    let mut value: Option<T> = None;
+    let result = laravel::db::transaction(async |_| {
+        let done = work().await?;
+        value = Some(done.clone());
+        Ok(done)
+    })
+    .await;
+    match result {
+        Err(error) if error.downcast_ref::<laravel::db::AfterCommitError>().is_some() => match value {
+            Some(value) => {
+                laravel::report(error);
+                Ok(value)
+            }
+            None => Err(error),
+        },
+        other => other,
+    }
+}

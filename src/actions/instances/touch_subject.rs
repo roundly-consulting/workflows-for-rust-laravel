@@ -22,14 +22,12 @@ impl TouchSubject {
     /// A query failure.
     pub async fn execute(&self, subject: &HostModel) -> Result<i64> {
         let reference = subject.reference();
-        let instances: Vec<i64> = WorkflowInstance::query()
+        // A subquery, as PHP: a subject's every instance, plucked, binds one parameter per row.
+        let instances = laravel::db::table("workflow_instances")
+            .select(["id"])
             .filter(WorkflowInstance::subject_type.eq(reference.kind.clone()))
             .filter(WorkflowInstance::subject_id.eq(crate::subjects::bigint(&reference)))
-            .pluck(WorkflowInstance::id)
-            .await?;
-        if instances.is_empty() {
-            return Ok(0);
-        }
+            .filter(WorkflowInstance::deleted_at.is_null());
         let waits = WorkflowWait::query()
             .filter(WorkflowWait::status.eq(WaitStatus::Pending))
             .filter(WorkflowWait::kind.eq(WaitKind::Condition))

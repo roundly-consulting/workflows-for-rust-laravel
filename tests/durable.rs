@@ -766,7 +766,7 @@ async fn resumes_only_on_an_event_whose_payload_matches(app: Application) -> lar
             Some("document".to_owned()),
             None,
         )
-        .await;
+        .await?;
     assert!(
         report
             .errors_only()

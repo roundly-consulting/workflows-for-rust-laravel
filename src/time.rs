@@ -7,7 +7,7 @@ use std::str::FromStr;
 pub use laravel::time::Timestamp;
 use laravel::time::civil::{Date, DateTime};
 use laravel::time::tz::TimeZone;
-use laravel::time::{ToSpan, ZonedDateTime};
+use laravel::time::{Span, ZonedDateTime};
 use serde_json::Value;
 
 use crate::enums::DurationUnit;
@@ -57,10 +57,11 @@ pub fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap_or(TimeZone::UTC)
 }
 
-/// Whether `name` is an IANA zone.
+/// Whether `name` is an IANA zone PHP accepts: `UTC` or a canonical name, exactly as listed
+/// (`Europe/London`, not `europe/london`, `US/Eastern` or `Etc/UTC`).
 #[must_use]
 pub fn is_zone(name: &str) -> bool {
-    name == "UTC" || (!name.is_empty() && TimeZone::get(name).is_ok() && name.contains('/'))
+    name == "UTC" || (crate::zones::ZONES.binary_search(&name).is_ok() && TimeZone::get(name).is_ok())
 }
 
 /// Parses a date value: `Y-m-d H:i:s`, `Y-m-d`, or RFC 3339; a naive value is in `zone`.
@@ -161,6 +162,12 @@ impl IsoDuration {
             'W' => weeks = number,
             _ => days = number,
         })?;
+        if [duration.years, duration.months, weeks, days]
+            .iter()
+            .any(|part| *part > MAX_DURATION_PART)
+        {
+            return None;
+        }
         duration.days = weeks.checked_mul(7)?.checked_add(days)?;
         if let Some(time) = time {
             parse_parts(time, &['H', 'M', 'S'], |unit, number| match unit {
@@ -168,6 +175,12 @@ impl IsoDuration {
                 'M' => duration.minutes = number,
                 _ => duration.seconds = number,
             })?;
+            if [duration.hours, duration.minutes, duration.seconds]
+                .iter()
+                .any(|part| *part > MAX_DURATION_PART)
+            {
+                return None;
+            }
         }
         Some(duration)
     }
@@ -193,28 +206,29 @@ impl IsoDuration {
     }
 
     /// `from` plus the interval in `zone`: calendar parts on the wall clock without month
-    /// overflow (Jan 31 + `P1M` = Feb 28/29), then exact hours, minutes and seconds.
+    /// overflow (Jan 31 + `P1M` = Feb 28/29), then exact hours, minutes and seconds. A result past
+    /// the representable range is the far future (or past), never `from`: PHP's Carbon lands on a
+    /// far date too.
     #[must_use]
     pub fn add_to(&self, from: Timestamp, zone: &TimeZone) -> Timestamp {
         let sign = if self.negative { -1 } else { 1 };
         let start = from.to_zoned_datetime(zone.clone());
         let result = (|| {
-            let local = start
-                .checked_add((sign * self.years).years())
-                .ok()?
-                .checked_add((sign * self.months).months())
-                .ok()?
-                .checked_add((sign * self.days).days())
-                .ok()?
-                .checked_add((sign * self.hours).hours())
-                .ok()?
-                .checked_add((sign * self.minutes).minutes())
-                .ok()?
-                .checked_add((sign * self.seconds).seconds())
-                .ok()?;
+            let parts = [
+                Span::new().try_years(sign * self.years),
+                Span::new().try_months(sign * self.months),
+                Span::new().try_days(sign * self.days),
+                Span::new().try_hours(sign * self.hours),
+                Span::new().try_minutes(sign * self.minutes),
+                Span::new().try_seconds(sign * self.seconds),
+            ];
+            let mut local = start;
+            for part in parts {
+                local = local.checked_add(part.ok()?).ok()?;
+            }
             Some(second(local.timestamp()))
         })();
-        result.unwrap_or(from)
+        result.unwrap_or_else(|| beyond(sign))
     }
 
     /// `from` plus the interval in UTC.
@@ -317,7 +331,8 @@ impl Duration {
         let amount = object
             .get("amount")
             .filter(|amount| amount.is_i64() || amount.is_u64())?
-            .as_i64()?;
+            .as_i64()
+            .filter(|amount| amount.abs() <= MAX_DURATION_PART)?;
         let unit = DurationUnit::from_value(object.get("unit")?.as_str()?)?;
         let calendar = match object.get("calendar") {
             None | Some(Value::Null) => None,
@@ -356,7 +371,8 @@ impl Duration {
         }
     }
 
-    /// `from` plus a calendar (non-business) duration in `zone`.
+    /// `from` plus a calendar (non-business) duration in `zone`; past the representable range,
+    /// the far future (or past).
     #[must_use]
     pub fn add_calendar(&self, from: Timestamp, zone: &TimeZone) -> Timestamp {
         if let Some(iso) = &self.iso {
@@ -364,13 +380,28 @@ impl Duration {
         }
         let local = from.to_zoned_datetime(zone.clone());
         let amount = self.amount;
-        let result = match self.unit {
-            DurationUnit::Minutes => local.checked_add(amount.minutes()),
-            DurationUnit::Hours => local.checked_add(amount.hours()),
-            DurationUnit::Days => local.checked_add(amount.days()),
-            DurationUnit::Weeks => local.checked_add(amount.weeks()),
-            _ => local.checked_add(amount.months()),
+        let span = match self.unit {
+            DurationUnit::Minutes => Span::new().try_minutes(amount),
+            DurationUnit::Hours => Span::new().try_hours(amount),
+            DurationUnit::Days => Span::new().try_days(amount),
+            DurationUnit::Weeks => Span::new().try_weeks(amount),
+            _ => Span::new().try_months(amount),
         };
-        result.map_or(from, |zoned| second(zoned.timestamp()))
+        span.ok()
+            .and_then(|span| local.checked_add(span).ok())
+            .map_or_else(|| beyond(amount.signum()), |zoned| second(zoned.timestamp()))
+    }
+}
+
+/// The largest part an ISO duration or an `{amount, unit}` duration may have: the graph schema's
+/// cap, applied to every graph duration (escalation `after` and `{relative}` values included).
+pub const MAX_DURATION_PART: i64 = 100_000;
+
+/// The far end of time in the direction of `sign` (an out-of-range duration's instant).
+fn beyond(sign: i64) -> Timestamp {
+    if sign < 0 {
+        second(Timestamp::MIN)
+    } else {
+        second(Timestamp::MAX)
     }
 }

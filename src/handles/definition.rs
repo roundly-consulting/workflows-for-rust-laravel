@@ -84,8 +84,7 @@ impl DefinitionHandle {
             .ok_or_else(|| WorkflowsError::NothingToPublish {
                 key: definition.key.clone(),
             })?;
-        Ok(self
-            .workflows
+        self.workflows
             .api()
             .validate(
                 draft.graph.clone(),
@@ -94,7 +93,7 @@ impl DefinitionHandle {
                 draft.flags(),
                 Some(definition.key.clone()),
             )
-            .await)
+            .await
     }
 
     /// Publishes the draft.

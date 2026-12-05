@@ -10,8 +10,18 @@ pub fn canonical(value: &Value) -> Value {
     match value {
         Value::Array(list) => Value::Array(list.iter().map(canonical).collect()),
         Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
+            let in_order: Vec<&String> = map.keys().collect();
+            let mut keys = in_order.clone();
             keys.sort();
+            // PHP decodes `{"0": a, "1": b}` to an array: keyed 0..n-1 in order it is a list;
+            // otherwise its keys sort as strings, and a sorted run of 0..n-1 encodes as a list too.
+            let run = |keys: &[&String]| keys.iter().enumerate().all(|(index, key)| **key == index.to_string());
+            if run(&in_order) {
+                return Value::Array(map.values().map(canonical).collect());
+            }
+            if run(&keys) {
+                return Value::Array(keys.into_iter().filter_map(|key| map.get(key).map(canonical)).collect());
+            }
             let sorted: Map<String, Value> = keys
                 .into_iter()
                 .filter_map(|key| map.get(key).map(|item| (key.clone(), canonical(item))))

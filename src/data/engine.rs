@@ -39,6 +39,9 @@ impl Actor {
     }
 }
 
+/// The longest delay one `retry.backoff` item may ask for: 30 days (the graph schema's maximum).
+pub const MAX_BACKOFF_SECONDS: i64 = 86_400 * 30;
+
 /// How often and how long apart a step is retried.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RetryPolicy {
@@ -78,7 +81,10 @@ impl RetryPolicy {
             Some(value) if crate::php::is_array(value) => {
                 let mut seconds = Vec::new();
                 for item in crate::php::map(Some(value)).values() {
-                    seconds.push(item.as_i64().filter(|second| *second >= 0)?);
+                    seconds.push(
+                        item.as_i64()
+                            .filter(|second| (0..=MAX_BACKOFF_SECONDS).contains(second))?,
+                    );
                 }
                 if seconds.is_empty() {
                     base.backoff.clone()

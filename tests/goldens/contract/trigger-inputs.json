@@ -328,6 +328,56 @@
                     "The amount field must be a number."
                 ]
             }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "count": 1000000000000000.0,
+                "mail": "a..x@c.com",
+                "site": "javascript://x/%0aalert(1)"
+            },
+            "validated": null,
+            "errors": {
+                "count": [
+                    "The count field must be an integer.",
+                    "The count field must not be greater than 9."
+                ],
+                "mail": [
+                    "The mail field must be a valid email address."
+                ],
+                "site": [
+                    "The site field must be a valid URL."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "mail": "<script>x</script>@x",
+                "site": "foo://bar"
+            },
+            "validated": null,
+            "errors": {
+                "mail": [
+                    "The mail field must be a valid email address."
+                ],
+                "site": [
+                    "The site field must be a valid URL."
+                ]
+            }
+        },
+        {
+            "input": {
+                "title": "Ok",
+                "mail": "\"a x\"@c.com",
+                "site": "http://exa_mple.com"
+            },
+            "validated": {
+                "title": "Ok",
+                "mail": "\"a x\"@c.com",
+                "site": "http://exa_mple.com"
+            },
+            "errors": null
         }
     ]
 }

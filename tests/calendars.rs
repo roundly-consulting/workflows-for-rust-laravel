@@ -163,7 +163,7 @@ async fn delays_by_business_hours_on_a_host_calendar(app: Application) -> larave
         .await
         .versions()
         .validate(flow.clone(), Some("document".into()), None)
-        .await;
+        .await?;
     assert!(report.valid(), "{report:?}");
     published("flow", flow, None, Some("document")).await?;
     common::start("flow", &document(None).await?).await?;
@@ -191,7 +191,7 @@ async fn delays_by_business_hours_on_a_host_calendar(app: Application) -> larave
             .await
             .versions()
             .validate(unknown, Some("document".into()), None)
-            .await
+            .await?
             .valid()
     );
     Ok(())

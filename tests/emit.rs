@@ -485,3 +485,57 @@ async fn emits_with_explicit_data_and_owner(app: Application) -> laravel::Result
     assert_eq!(first().await?.starter_id, Some(ada.id));
     Ok(())
 }
+
+/// Two host events that share a short name, in different modules (A22).
+mod orders {
+    #[derive(Debug, Clone, laravel::event::Event)]
+    pub struct Placed {
+        pub document: super::Document,
+    }
+}
+
+mod invoices {
+    #[derive(Debug, Clone, laravel::event::Event)]
+    pub struct Placed {
+        pub document: super::Document,
+    }
+}
+
+fn twice_and_namesakes() -> Application {
+    common::configure_with(
+        common::provider()
+            .map_event::<DocumentPriced, _>("document.old", |event| MappedEvent::new().subject(&event.document))
+            .map_event::<DocumentPriced, _>("document.priced", |event| MappedEvent::new().subject(&event.document))
+            .map_event::<orders::Placed, _>("order.placed", |event| MappedEvent::new().subject(&event.document))
+            .map_event::<invoices::Placed, _>("invoice.placed", |event| MappedEvent::new().subject(&event.document)),
+    )
+    .create()
+}
+
+/// Mapping a type again replaces its mapping (PHP keys the config by class), and namesakes in
+/// different modules stay apart.
+#[laravel::test(app = twice_and_namesakes)]
+async fn a_second_mapping_replaces_the_first_and_namesakes_stay_apart(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    published("old", on_event("document.old", json!({})), None, Some("document")).await?;
+    published("priced", on_event("document.priced", json!({})), None, Some("document")).await?;
+    published("order", on_event("order.placed", json!({})), None, Some("document")).await?;
+    published("invoice", on_event("invoice.placed", json!({})), None, Some("document")).await?;
+    let doc = document(None).await?;
+    event::dispatch(priced(&doc, None, "s")).await?;
+    assert_eq!(count().await?, 1);
+    event::dispatch(orders::Placed { document: doc.clone() }).await?;
+    event::dispatch(invoices::Placed { document: doc }).await?;
+    assert_eq!(count().await?, 3);
+    let events = workflows().await.triggers().events().await;
+    assert_eq!(events.len(), 3, "{events:?}");
+    let warnings = workflows_for_rust_laravel::doctor::run()
+        .await?
+        .into_iter()
+        .filter(|finding| finding.message.contains("mapped more than once"))
+        .map(|finding| finding.message)
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].starts_with("DocumentPriced"), "{warnings:?}");
+    Ok(())
+}

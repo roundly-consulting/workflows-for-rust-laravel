@@ -51,7 +51,7 @@ fn the_json_schemas_match_the_php_twin() {
 fn canonical_encodings_and_checksums_match_the_php_twin() {
     let vectors = golden("checksums.json");
     let vectors = vectors.as_array().map_or_default(Vec::as_slice);
-    assert_eq!(vectors.len(), 5);
+    assert_eq!(vectors.len(), 7);
     for vector in vectors {
         assert_eq!(graph::encode(&vector["value"]), vector["encoded"], "{}", vector["name"]);
         assert_eq!(

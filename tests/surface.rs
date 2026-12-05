@@ -348,3 +348,39 @@ async fn pruning_removes_old_finished_instances(app: Application) -> laravel::Re
     assert_eq!(report.instances, 1);
     Ok(())
 }
+
+fn create_hosted_in_production() -> Application {
+    common::configure()
+        .with_envs([("WORKFLOWS_WEBHOOKS_ENABLED", "true"), ("APP_DEBUG", "false")])
+        .with_routing(|routing, config| {
+            routing.web(workflows_for_rust_laravel::http::routes(config));
+        })
+        .create()
+}
+
+/// A6 / B10: an infrastructure error is the host's error handler's to render and report, never
+/// a JSON body carrying the driver's text.
+#[laravel::test(app = create_hosted_in_production)]
+async fn the_webhook_route_never_leaks_a_database_error(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    let hook = published("hook", hooked(), None, None)
+        .await?
+        .webhook_id
+        .unwrap_or_default();
+    laravel::db::query!("ALTER TABLE workflow_idempotency_keys RENAME TO workflow_idempotency_gone")
+        .unprepared()
+        .await?;
+    let response = app
+        .post(format!("/workflows/hooks/{hook}"))
+        .header("Idempotency-Key", "k1")
+        .json(json!({"a": 1}))
+        .await;
+    let body = response.text();
+    response.assert_status(500);
+    assert!(!body.contains("\"framework\""), "{body}");
+    assert!(!body.contains("workflow_idempotency_keys"), "{body}");
+    laravel::db::query!("ALTER TABLE workflow_idempotency_gone RENAME TO workflow_idempotency_keys")
+        .unprepared()
+        .await?;
+    Ok(())
+}

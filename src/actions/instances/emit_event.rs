@@ -120,6 +120,7 @@ async fn definitions(
         .filter(WorkflowVersion::status.eq(VersionStatus::Published))
         .filter(WorkflowVersion::trigger_type.eq(TriggerType::Event))
         .filter(WorkflowVersion::trigger_key.eq(event.to_owned()))
+        .filter(WorkflowVersion::deleted_at.is_null())
         .pluck(WorkflowVersion::id)
         .await?;
     if versions.is_empty() {

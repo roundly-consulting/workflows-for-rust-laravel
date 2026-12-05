@@ -133,8 +133,18 @@ fn segment(value: &str) -> String {
     }
 }
 
-/// Emits a lifecycle transition as a workflow event (the PHP `EmitLifecycleTransition`).
+/// Emits a lifecycle transition as a workflow event (the PHP `EmitLifecycleTransition`). The
+/// transition has committed, so a failure is reported, never returned to the host's
+/// `transition()`; `lifecycle:{history_id}` keeps a redelivery idempotent.
+#[allow(clippy::unnecessary_wraps)] // the listener signature wants a Result
 async fn emit(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
+    if let Err(error) = emitted(event).await {
+        laravel::report(error);
+    }
+    Ok(())
+}
+
+async fn emitted(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
     if !WorkflowsConfig::current().lifecycle_emit_transitions {
         return Ok(());
     }
@@ -144,7 +154,11 @@ async fn emit(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
         segment(&event.lifecycle),
         segment(event.transition.as_deref().unwrap_or(kind))
     );
-    let subject = crate::subjects::subjects().await.load(&event.subject).await?;
+    // A subject workflows can't load (not a registered type, or gone) emits nothing: emitted
+    // subject-less, it would reach subject-less waits and definitions PHP never reaches.
+    let Some(subject) = crate::subjects::subjects().await.load(&event.subject).await? else {
+        return Ok(());
+    };
     let mut payload = Map::new();
     payload.insert("lifecycle".to_owned(), json!(event.lifecycle));
     payload.insert("transition".to_owned(), json!(event.transition));
@@ -153,7 +167,7 @@ async fn emit(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
     payload.insert("to".to_owned(), json!(event.to));
     payload.insert("history_id".to_owned(), json!(event.history_id));
     let mut data = EmitData::new(key)
-        .subject_model(subject)
+        .subject_model(Some(subject))
         .payload(payload)
         .user(event.actor.clone());
     data.idempotency_key = Some(format!("lifecycle:{}", event.history_id));
@@ -162,9 +176,9 @@ async fn emit(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
 }
 
 /// Binds the adapter, maps the errors and listens for transitions.
-pub(crate) fn register(app: &mut laravel::container::Registrar) {
+pub(crate) fn register(app: &mut laravel::container::Registrar, mappers: &crate::engine::ExceptionMappers) {
     app.instance_as(Arc::new(LifecycleTransitionAdapter) as Arc<dyn TransitionAdapter>);
-    crate::engine::map_exceptions(Arc::new(failures));
+    mappers.register(Arc::new(failures));
     app.events().listen(emit);
 }
 

@@ -102,7 +102,7 @@ async fn bridged_validation_names_unknown_targets(app: Application) -> laravel::
         &[("start", "done", None)],
         Value::Null,
     );
-    let report = versions.validate(form, Some("document".into()), None).await;
+    let report = versions.validate(form, Some("document".into()), None).await?;
     assert!(!report.valid());
     Ok(())
 }

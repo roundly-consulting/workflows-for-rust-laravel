@@ -13,7 +13,7 @@ pub(crate) mod signals;
 pub(crate) mod waits;
 pub(crate) mod webhooks;
 
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use serde_json::{Map, Value};
 
@@ -80,22 +80,29 @@ impl StepFailure {
 /// Maps a framework error a bridge knows to a step failure.
 pub type ExceptionMapper = Arc<dyn Fn(&laravel::Error) -> Option<StepFailure> + Send + Sync>;
 
-static MAPPERS: LazyLock<RwLock<Vec<ExceptionMapper>>> = LazyLock::new(|| RwLock::new(Vec::new()));
+/// The mappers the engine asks before its own mapping (PHP `ExceptionMap`), held by the
+/// application's container, so one app's mappers never apply in another.
+#[derive(Clone, Default)]
+pub(crate) struct ExceptionMappers(Arc<RwLock<Vec<ExceptionMapper>>>);
 
-/// Registers a mapper the engine asks before its own mapping (PHP `ExceptionMap::register`).
-pub fn map_exceptions(mapper: ExceptionMapper) {
-    if let Ok(mut mappers) = MAPPERS.write() {
-        mappers.push(mapper);
+impl ExceptionMappers {
+    /// Adds a mapper (PHP `ExceptionMap::register`).
+    pub(crate) fn register(&self, mapper: ExceptionMapper) {
+        self.0.write().unwrap_or_else(PoisonError::into_inner).push(mapper);
+    }
+
+    fn find(&self, error: &laravel::Error) -> Option<StepFailure> {
+        let mappers = self.0.read().unwrap_or_else(PoisonError::into_inner).clone();
+        mappers.iter().find_map(|mapper| mapper(error))
     }
 }
 
-fn mapped(error: &laravel::Error) -> Option<StepFailure> {
-    let mappers = MAPPERS.read().ok()?.clone();
-    mappers.iter().find_map(|mapper| mapper(error))
+/// What a step error records as (PHP `ExceptionMap::map`).
+pub(crate) async fn map(error: StepError) -> StepFailure {
+    map_with(&crate::registry::instance::<ExceptionMappers>().await, error)
 }
 
-/// What a step error records as (PHP `ExceptionMap::map`).
-pub(crate) fn map(error: StepError) -> StepFailure {
+fn map_with(mappers: &ExceptionMappers, error: StepError) -> StepFailure {
     match error {
         StepError::Failed { code, message, details } => StepFailure::permanent(code, message, details.map(|d| *d)),
         StepError::Retryable {
@@ -104,20 +111,20 @@ pub(crate) fn map(error: StepError) -> StepFailure {
             retry_after,
             details,
         } => StepFailure::transient(code, message, retry_after.map(crate::time::second), details.map(|d| *d)),
-        StepError::Workflows(error) => map_workflows(error),
+        StepError::Workflows(error) => map_workflows(mappers, error),
         StepError::Other(error) => {
-            if let Some(failure) = mapped(&error) {
+            if let Some(failure) = mappers.find(&error) {
                 return failure;
             }
             match error.downcast_ref::<WorkflowsError>().cloned() {
-                Some(workflows) => map_workflows(workflows),
+                Some(workflows) => map_workflows(mappers, workflows),
                 None => StepFailure::transient(FailureCode::Exception.as_str(), error.to_string(), None, None),
             }
         }
     }
 }
 
-fn map_workflows(error: WorkflowsError) -> StepFailure {
+fn map_workflows(mappers: &ExceptionMappers, error: WorkflowsError) -> StepFailure {
     match error {
         WorkflowsError::StepAuthorizationDenied { .. } => {
             StepFailure::permanent(FailureCode::AuthorizationDenied.as_str(), error.to_string(), None)
@@ -128,7 +135,7 @@ fn map_workflows(error: WorkflowsError) -> StepFailure {
         WorkflowsError::UnknownCalendar { .. } => {
             StepFailure::permanent(FailureCode::CalendarMissing.as_str(), error.to_string(), None)
         }
-        WorkflowsError::Framework(error) => map(StepError::Other(error)),
+        WorkflowsError::Framework(error) => map_with(mappers, StepError::Other(error)),
         error => StepFailure::permanent(error.code(), error.to_string(), None),
     }
 }
@@ -181,5 +188,5 @@ pub(crate) fn retry_delay(policy: &RetryPolicy, attempt: i64) -> i64 {
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let jitter = (base as f64 * policy.jitter * crate::support::random_unit()).floor() as i64;
-    base + jitter
+    base.saturating_add(jitter)
 }
