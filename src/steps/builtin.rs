@@ -31,6 +31,7 @@ fn label(key: &str) -> String {
     crate::messages::get(&format!("steps.types.{key}.label"), &[])
 }
 
+#[allow(clippy::unnecessary_wraps)] // the catalogue entry's description is optional
 fn description(key: &str) -> Option<String> {
     Some(crate::messages::get(&format!("steps.types.{key}.description"), &[]))
 }
@@ -834,8 +835,7 @@ impl StepType for WaitStep {
         }
         config
             .get("condition")
-            .map(|condition| conditions::validate(condition, scope, "/condition"))
-            .unwrap_or_default()
+            .map_or_default(|condition| conditions::validate(condition, scope, "/condition"))
     }
 
     async fn handle(&self, context: &StepContext) -> StepOutcome {
@@ -889,9 +889,8 @@ impl StepType for WaitStep {
                 &[("type", self.key())],
             )),
         }
-        .map(|result| {
+        .inspect(|_result| {
             let _ = context;
-            result
         })
     }
 
@@ -975,7 +974,7 @@ impl StepType for LoopStep {
 }
 
 /// PHP `SetFieldStep::normalize`: the value to write, `Err(())` when it doesn't fit the field.
-async fn normalize_for_write(value: Resolved, field: &FieldDefinition) -> Result<Resolved, ()> {
+fn normalize_for_write(value: Resolved, field: &FieldDefinition) -> Result<Resolved, ()> {
     let json = match value {
         Resolved::Null | Resolved::Json(Value::Null) => return Ok(Resolved::Null),
         Resolved::Date(zoned) if matches!(field.kind, FieldType::Date | FieldType::Datetime) => {
@@ -1105,7 +1104,7 @@ impl StepType for SetFieldStep {
         if values::is_relative(&value) {
             return Vec::new();
         }
-        match normalize_for_write(Resolved::Json(value), definition).await {
+        match normalize_for_write(Resolved::Json(value), definition) {
             Ok(_) => Vec::new(),
             Err(()) => vec![ValidationError::make(
                 ValidationCode::InvalidValue,
@@ -1130,7 +1129,7 @@ impl StepType for SetFieldStep {
         let raw = context
             .resolve(context.config().get("value").unwrap_or(&Value::Null))
             .await?;
-        let Ok(value) = normalize_for_write(raw, &definition).await else {
+        let Ok(value) = normalize_for_write(raw, &definition) else {
             return Err(StepError::because(FailureCode::InvalidValue, &[("field", field)]));
         };
         subject.write(&definition, &value).await?;

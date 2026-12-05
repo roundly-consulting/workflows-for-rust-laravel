@@ -84,8 +84,7 @@ impl SyncDefinitions {
     ) -> Result<SyncedDefinition> {
         let name = file
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().into_owned());
         let template = match tokio::fs::read(file).await {
             Ok(bytes) => match crate::php::json_decode(&bytes, 64) {
                 Ok(decoded) => TemplatePayload::from_value(&decoded),

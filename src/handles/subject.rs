@@ -97,12 +97,11 @@ impl SubjectHandle {
     /// The subject's owner lookup failing.
     pub async fn start(&self, key: impl Into<String>, owner: Option<ModelRef>) -> Result<PendingStart> {
         let key = key.into();
-        let owner = match owner {
-            Some(owner) => Some(owner),
-            None => {
-                let subject_owner = subjects().await.owner_of(&self.subject).await?;
-                crate::engine::definitions::scope_for(&key, subject_owner.as_ref()).await?
-            }
+        let owner = if let Some(owner) = owner {
+            Some(owner)
+        } else {
+            let subject_owner = subjects().await.owner_of(&self.subject).await?;
+            crate::engine::definitions::scope_for(&key, subject_owner.as_ref()).await?
         };
         Ok(PendingStart::new(
             self.workflows.clone(),

@@ -353,10 +353,7 @@ impl CalendarRegistry {
     }
 
     fn registered(&self) -> Vec<String> {
-        self.entries
-            .read()
-            .map(|entries| entries.order.clone())
-            .unwrap_or_default()
+        self.entries.read().map_or_default(|entries| entries.order.clone())
     }
 
     /// Every name: `weekdays`, host names, then `<prefix>:*`.

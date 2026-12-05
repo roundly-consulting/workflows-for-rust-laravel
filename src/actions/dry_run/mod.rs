@@ -21,7 +21,7 @@ use crate::graph::{self, Graph, Node};
 use crate::models::{StepRun, WorkflowDryRun, WorkflowInstance, WorkflowVersion};
 use crate::steps::{StepContext, StepType, catalogue};
 use crate::subjects::{FieldDefinition, Host, HostModel, SubjectType, subjects};
-use crate::time::{Duration, Timestamp};
+use crate::time::Duration;
 use crate::values::{Outputs, Resolved, ValueScope};
 
 /// An unsaved subject built from sample field values.
@@ -77,6 +77,7 @@ struct Simulated {
     actions: Vec<WouldBeAction>,
 }
 
+#[allow(clippy::too_many_arguments)] // the PHP DryRunResult fields
 fn result(
     valid: bool,
     started: bool,
@@ -151,6 +152,7 @@ impl DryRun {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one walk mirrors PHP DryRunner::walk
 async fn walk(data: &DryRunData, owner: Option<&ModelRef>) -> Result<DryRunResult> {
     let definition = &data.definition;
     let report = ValidateGraph::new()

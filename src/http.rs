@@ -14,15 +14,20 @@ pub const ROUTE: &str = "workflows.webhooks.start";
 
 /// Mounts `POST {prefix}/hooks/{hook}` (`WORKFLOWS_WEBHOOKS_PREFIX`) when
 /// `WORKFLOWS_WEBHOOKS_ENABLED` is on. Mount it inside a group whose middleware verifies the
-/// sender's signature: the route trusts every request that reaches it.
+/// sender's signature: the route trusts every request that reaches it. Routes are built before
+/// the app runs, so it reads the settings from the configuration `with_routing` hands over.
 ///
 /// ```no_run
-/// laravel::Application::configure().with_routing(|routing, _| {
-///     routing.api(|route| workflows_for_rust_laravel::http::routes(route));
+/// laravel::Application::configure().with_routing(|routing, config| {
+///     routing.api(workflows_for_rust_laravel::http::routes(config));
 /// });
 /// ```
-pub fn routes(route: &mut Router) {
-    let config = WorkflowsConfig::current();
+pub fn routes(config: &laravel::config::Config) -> impl FnOnce(&mut Router) + 'static {
+    let settings = config.section::<WorkflowsConfig>().clone();
+    move |route| mount(route, &settings)
+}
+
+fn mount(route: &mut Router, config: &WorkflowsConfig) {
     if !config.webhooks_enabled {
         return;
     }

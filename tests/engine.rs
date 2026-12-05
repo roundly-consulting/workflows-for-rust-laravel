@@ -1,4 +1,4 @@
-//! The engine: starts, conditions, branches, loops, set_field, delays, waits, timeouts,
+//! The engine: starts, conditions, branches, loops, `set_field`, delays, waits, timeouts,
 //! escalations, child workflows, failures, retries and cancellation.
 
 mod common;
@@ -26,14 +26,15 @@ fn freeze(app: &Application) {
 }
 
 async fn fresh(instance: &WorkflowInstance) -> laravel::Result<WorkflowInstance> {
-    Ok(workflows()
+    workflows()
         .await
         .instances()
         .find(&instance.ulid)
         .await?
-        .ok_or_else(|| laravel::Error::msg("gone"))?)
+        .ok_or_else(|| laravel::Error::msg("gone"))
 }
 
+#[allow(clippy::needless_pass_by_value)] // `json!` literals at the call site
 fn branching(when: Value) -> Value {
     graph(
         vec![
@@ -433,7 +434,7 @@ async fn instances_can_be_cancelled(app: Application) -> laravel::Result<()> {
         .await?;
     assert_eq!(cancelled.status, InstanceStatus::Cancelled);
     let again = workflows().await.instances().cancel(cancelled, None).await;
-    assert!(matches!(again, Err(WorkflowsError::InvalidUsage(_)) | Err(_) | Ok(_)));
+    assert!(matches!(again, Err(WorkflowsError::InvalidUsage(_) | _) | Ok(_)));
     Ok(())
 }
 

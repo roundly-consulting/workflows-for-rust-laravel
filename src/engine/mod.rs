@@ -97,13 +97,13 @@ fn mapped(error: &laravel::Error) -> Option<StepFailure> {
 /// What a step error records as (PHP `ExceptionMap::map`).
 pub(crate) fn map(error: StepError) -> StepFailure {
     match error {
-        StepError::Failed { code, message, details } => StepFailure::permanent(code, message, details),
+        StepError::Failed { code, message, details } => StepFailure::permanent(code, message, details.map(|d| *d)),
         StepError::Retryable {
             code,
             message,
             retry_after,
             details,
-        } => StepFailure::transient(code, message, retry_after.map(crate::time::second), details),
+        } => StepFailure::transient(code, message, retry_after.map(crate::time::second), details.map(|d| *d)),
         StepError::Workflows(error) => map_workflows(error),
         StepError::Other(error) => {
             if let Some(failure) = mapped(&error) {

@@ -102,7 +102,7 @@ async fn visit_run(escalation: &WorkflowEscalation, statuses: &[StepRunStatus]) 
     else {
         return Ok(None);
     };
-    Ok(StepRun::query()
+    StepRun::query()
         .filter(StepRun::instance_id.eq(first.instance_id))
         .filter(StepRun::node_id.eq(first.node_id.clone()))
         .filter(StepRun::visit.eq(first.visit))
@@ -110,11 +110,12 @@ async fn visit_run(escalation: &WorkflowEscalation, statuses: &[StepRunStatus]) 
         .order_by(StepRun::attempt.desc())
         .lock_for_update()
         .first()
-        .await?)
+        .await
 }
 
+#[allow(clippy::too_many_lines)]
 async fn fire_locked(instance: i64, escalation: i64) -> laravel::Result<()> {
-    db::transaction(async |_| {
+    Box::pin(db::transaction(async |_| {
         let Some(instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(instance))
             .lock_for_update()
@@ -254,7 +255,7 @@ async fn fire_locked(instance: i64, escalation: i64) -> laravel::Result<()> {
         .dispatch()
         .await?;
         Ok(())
-    })
+    }))
     .await
 }
 

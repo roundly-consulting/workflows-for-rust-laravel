@@ -112,16 +112,6 @@ pub(crate) fn read_string(map: &Map<String, Value>, key: &str, default: &str) ->
     }
 }
 
-/// A string config value.
-pub(crate) fn str_of<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    map.get(key).and_then(Value::as_str)
-}
-
-/// An integer config value (PHP `is_int`).
-pub(crate) fn int_of(map: &Map<String, Value>, key: &str) -> Option<i64> {
-    map.get(key).and_then(Value::as_i64)
-}
-
 fn nesting(value: &Value) -> usize {
     match value {
         Value::Array(list) => 1 + list.iter().map(nesting).max().unwrap_or(0),

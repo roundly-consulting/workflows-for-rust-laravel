@@ -105,7 +105,7 @@ impl DefinitionsAccessor {
         publish: bool,
         dry_run: bool,
     ) -> Result<SyncReport> {
-        let path = path.unwrap_or_else(|| PathBuf::from(WorkflowsConfig::current().sync_path));
+        let path = path.unwrap_or_else(|| WorkflowsConfig::current().sync_dir());
         self.workflows.api().sync(path, owner, publish, dry_run).await
     }
 

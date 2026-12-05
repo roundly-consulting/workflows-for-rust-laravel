@@ -120,9 +120,7 @@ pub(crate) fn register(calendars: &CalendarRegistry) {
                 if !has(&name, Some(&owner)).await {
                     return Err(unknown());
                 }
-                let api = opening_hours()
-                    .await
-                    .map_err(|error| WorkflowsError::Framework(error.into()))?;
+                let api = opening_hours().await.map_err(WorkflowsError::Framework)?;
                 let hours = api
                     .hours(&owner, Some(&name))
                     .await

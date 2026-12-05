@@ -45,6 +45,7 @@ impl ValidateGraph {
 
     /// The validation report of `graph` (as the definition `definition_key` of `owner` with
     /// `subject_type` would publish it, with the draft's open review flags).
+    #[allow(clippy::too_many_lines)]
     pub async fn execute(
         &self,
         graph: &Value,
@@ -85,8 +86,7 @@ impl ValidateGraph {
             owner.cloned(),
             trigger
                 .as_ref()
-                .map(|trigger| declared_inputs(&Value::Object(trigger.config.clone())))
-                .unwrap_or_default(),
+                .map_or_default(|trigger| declared_inputs(&Value::Object(trigger.config.clone()))),
             definition_key.map(str::to_owned),
         );
         errors.extend(settings(&parsed, owner).await);

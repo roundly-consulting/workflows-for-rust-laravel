@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use package_toolkit_for_rust_laravel::reference::ModelRef;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::config::WorkflowsConfig;
 use crate::data::{Actor, Signal};
@@ -197,9 +197,4 @@ pub(crate) async fn version(instance: &WorkflowInstance) -> Result<Option<Workfl
         .filter(WorkflowVersion::id.eq(instance.version_id))
         .first()
         .await?)
-}
-
-/// An empty map.
-pub(crate) fn none() -> Map<String, Value> {
-    Map::new()
 }

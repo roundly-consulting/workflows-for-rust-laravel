@@ -8,10 +8,7 @@ pub(crate) async fn instance<T: Clone + Default + Send + Sync + 'static>() -> T 
     if laravel::context::Context::current().is_none() {
         return T::default();
     }
-    laravel::resolve::<T>()
-        .await
-        .map(|found| T::clone(&found))
-        .unwrap_or_default()
+    laravel::resolve::<T>().await.map_or_default(|found| T::clone(&found))
 }
 
 /// The business calendars.

@@ -1,5 +1,9 @@
 //! Running one attempt of a step (the PHP `Attempts`).
 
+// A step's result and failure are big by nature (output, details); they live briefly on the
+// stack of one attempt, so boxing them buys nothing.
+#![allow(clippy::result_large_err, clippy::large_enum_variant)]
+
 use std::sync::Arc;
 
 use laravel::db;
@@ -66,14 +70,13 @@ pub(crate) async fn run(instance: &WorkflowInstance, run: &mut StepRun, signal: 
             Some(node) => catalogue.missing_adapter(&node.kind).await,
             None => None,
         };
-        let failure = match package {
-            Some(package) => StepFailure::because(FailureCode::AdapterMissing, &[("package", package)]),
-            None => {
-                let kind = node
-                    .as_ref()
-                    .map_or_else(|| run.node_type.clone(), |node| node.kind.clone());
-                StepFailure::because(FailureCode::UnknownStepType, &[("type", kind)])
-            }
+        let failure = if let Some(package) = package {
+            StepFailure::because(FailureCode::AdapterMissing, &[("package", package)])
+        } else {
+            let kind = node
+                .as_ref()
+                .map_or_else(|| run.node_type.clone(), |node| node.kind.clone());
+            StepFailure::because(FailureCode::UnknownStepType, &[("type", kind)])
         };
         return Ok(Outcome::failed(failure));
     };

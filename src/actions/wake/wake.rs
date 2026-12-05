@@ -38,7 +38,7 @@ impl Wake {
         let now = now.unwrap_or_else(crate::time::now);
         let configured = WorkflowsConfig::current().wake_batch.get();
         let batch = u64::try_from(limit.unwrap_or(configured).min(configured)).unwrap_or(0);
-        let reclaimed = Reclaim::new().execute(Some(now)).await?;
+        let reclaimed = Box::pin(Reclaim::new().execute(Some(now))).await?;
         let paused = paused_instances(now).await?;
         let mut report = WakeReport::default();
         for wait in claim_waits(now, batch, &paused).await? {
@@ -68,12 +68,7 @@ impl Wake {
             queue::escalate(escalation.id).await?;
         }
         report.schedules = EvaluateSchedules::new().execute(now).await?;
-        laravel::cache::put(
-            LAST_RUN,
-            crate::time::iso(now),
-            std::time::Duration::from_secs(10 * 365 * 86_400),
-        )
-        .await?;
+        laravel::cache::put(LAST_RUN, crate::time::iso(now), std::time::Duration::from_hours(87600)).await?;
         report.reclaimed = reclaimed.claims + reclaimed.leases;
         report.requeued = reclaimed.requeued;
         Ok(report)
@@ -116,15 +111,15 @@ async fn paused_instances(now: Timestamp) -> Result<Vec<i64>> {
             continue;
         };
         let id = owner.id.to_string();
-        let verdict = match checked.iter().find(|(kind, key, _)| *kind == owner.kind && *key == id) {
-            Some((_, _, verdict)) => *verdict,
-            None => {
+        let verdict =
+            if let Some((_, _, verdict)) = checked.iter().find(|(kind, key, _)| *kind == owner.kind && *key == id) {
+                *verdict
+            } else {
                 let exists = registry.exists(&owner).await? != Some(false);
                 let verdict = exists && state.is_paused(&owner).await;
                 checked.push((owner.kind.clone(), id, verdict));
                 verdict
-            }
-        };
+            };
         if verdict {
             paused.push(instance.id);
         }

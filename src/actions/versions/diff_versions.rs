@@ -24,6 +24,7 @@ impl DiffVersions {
     /// # Errors
     ///
     /// [`WorkflowsError::InvalidDiff`] for versions of different definitions.
+    #[allow(clippy::too_many_lines)]
     pub fn execute(&self, from: &WorkflowVersion, to: &WorkflowVersion) -> Result<VersionDiff> {
         if from.definition_id != to.definition_id {
             return Err(WorkflowsError::InvalidDiff);

@@ -379,7 +379,7 @@ pub(crate) async fn inputs(node: &Node, scope: &ValueScope) -> Result<Map<String
 
 /// PHP `StepInputs::unresolved`.
 pub(crate) fn unresolved(node: Option<&Node>) -> Map<String, Value> {
-    capped(node.map(|node| node.config.clone()).unwrap_or_default())
+    capped(node.map_or_default(|node| node.config.clone()))
 }
 
 /// PHP `StepInputs::capped`.
@@ -459,13 +459,13 @@ pub(crate) async fn resolve_parties(
             },
             PartyReference::TriggeredBy => scope.starter.clone(),
             PartyReference::Role(role) => {
-                let Some(resolver) = crate::contracts::roles().await else {
+                let Some(directory) = crate::contracts::roles().await else {
                     return Err(StepError::because(
                         FailureCode::RolesUnavailable,
                         &[("role", role.clone())],
                     ));
                 };
-                for member in resolver.members(scope.owner.as_ref(), role).await? {
+                for member in directory.members(scope.owner.as_ref(), role).await? {
                     let identity = format!("{}:{}", member.kind, member.id);
                     if resolved.insert(identity.clone(), member).is_none() {
                         order.push(identity);

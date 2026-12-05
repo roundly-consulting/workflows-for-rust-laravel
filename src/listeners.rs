@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use laravel::event::Event;
-use laravel::model::{Deleted, Model, Updated};
+use laravel::model::{Deleted, Updated};
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value};
 
@@ -104,6 +104,7 @@ impl MappedEvent {
 
     /// Keyed by `value` (an empty value means no key).
     #[must_use]
+    #[allow(clippy::needless_pass_by_value)] // takes ids and strings alike, as PHP casts
     pub fn idempotency(mut self, value: impl ToString) -> Self {
         self.idempotency = Some(value.to_string());
         self
@@ -201,12 +202,12 @@ async fn condition_waits_exist(subject: &ModelRef) -> laravel::Result<bool> {
     if instances.is_empty() {
         return Ok(false);
     }
-    Ok(WorkflowWait::query()
+    WorkflowWait::query()
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
         .filter(WorkflowWait::kind.eq(WaitKind::Condition))
         .filter(WorkflowWait::instance_id.is_in(instances))
         .exists()
-        .await?)
+        .await
 }
 
 /// Whether a write to `columns` may move a condition on the subject (PHP

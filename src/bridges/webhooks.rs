@@ -37,24 +37,19 @@ impl DeliversWebhooks for WebhooksDeliverer {
             return Err(WebhooksError::EndpointNotFound.into());
         };
         let api = webhooks().await?;
-        let delivery = match owner {
-            Some(owner) => {
-                let outbound = api.for_owner(owner.clone()).outbound();
-                let found = outbound.find(id).await?;
-                outbound
-                    .send(&found, event, Value::Object(payload), Some(idempotency_key))
-                    .await?
+        let delivery = if let Some(owner) = owner {
+            let outbound = api.for_owner(owner.clone()).outbound();
+            let found = outbound.find(id).await?;
+            // Boxed: a sync queue delivers inline, and that future is deep.
+            Box::pin(outbound.send(&found, event, Value::Object(payload), Some(idempotency_key))).await?
+        } else {
+            let outbound = api.outbound();
+            let found = outbound.find(id).await?;
+            if found.owner_type.is_some() || found.owner_id.is_some() {
+                return Err(WebhooksError::EndpointNotFound.into());
             }
-            None => {
-                let outbound = api.outbound();
-                let found = outbound.find(id).await?;
-                if found.owner_type.is_some() || found.owner_id.is_some() {
-                    return Err(WebhooksError::EndpointNotFound.into());
-                }
-                outbound
-                    .send(&found, event, Value::Object(payload), Some(idempotency_key))
-                    .await?
-            }
+            // Boxed: a sync queue delivers inline, and that future is deep.
+            Box::pin(outbound.send(&found, event, Value::Object(payload), Some(idempotency_key))).await?
         };
         Ok(Value::String(delivery.webhook_id()))
     }

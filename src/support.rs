@@ -1,5 +1,7 @@
 //! Small helpers: suggestions, randomness and PHP's JSON encoding.
 
+use std::fmt::Write as _;
+
 use serde_json::{Map, Value};
 
 /// The registered name closest to `needle` (Levenshtein distance under 3, ties alphabetical).
@@ -189,11 +191,13 @@ fn write_string(out: &mut String, text: &str, flags: PhpJson) {
             '\t' => out.push_str("\\t"),
             '\u{2028}' => out.push_str("\\u2028"),
             '\u{2029}' => out.push_str("\\u2029"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c if !c.is_ascii() && !flags.unescaped_unicode => {
                 let mut buffer = [0_u16; 2];
                 for unit in c.encode_utf16(&mut buffer) {
-                    out.push_str(&format!("\\u{unit:04x}"));
+                    let _ = write!(out, "\\u{unit:04x}");
                 }
             }
             c => out.push(c),
@@ -300,8 +304,7 @@ pub(crate) fn step_stub(name: &str) -> Option<StepStub> {
     let mut label = words.chars();
     let label = label
         .next()
-        .map(|first| first.to_ascii_uppercase().to_string() + label.as_str())
-        .unwrap_or_default();
+        .map_or_default(|first| first.to_ascii_uppercase().to_string() + label.as_str());
     let source = STEP_STUB
         .replace("{{ class }}", name)
         .replace("{{ key }}", &key)

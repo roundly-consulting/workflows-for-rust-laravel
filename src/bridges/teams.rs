@@ -23,7 +23,7 @@ async fn team(owner: Option<&ModelRef>) -> laravel::Result<Option<Team>> {
     let Ok(id) = owner.id.to_string().parse::<TeamId>() else {
         return Ok(None);
     };
-    Ok(Team::query().filter(Team::id.eq(id)).first().await?)
+    Team::query().filter(Team::id.eq(id)).first().await
 }
 
 /// Members only: a user outside the owning team is refused (the PHP `TeamMembership`).

@@ -193,9 +193,7 @@ pub trait ResolvesCalendarOwner: Send + Sync {
 }
 
 async fn bound<T: ?Sized + Send + Sync + 'static>() -> Option<Arc<T>> {
-    if laravel::context::Context::current().is_none() {
-        return None;
-    }
+    laravel::context::Context::current()?;
     laravel::resolve::<T>().await.ok().map(Arc::from)
 }
 

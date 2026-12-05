@@ -529,8 +529,7 @@ fn enum_options(field_path: &str, scope: &ValidationScope) -> Vec<Value> {
         _ => None,
     };
     kind.and_then(|kind| kind.get(rest))
-        .map(|field| field.options.clone())
-        .unwrap_or_default()
+        .map_or_default(|field| field.options.clone())
 }
 
 fn step_ref(rest: &str, scope: &ValidationScope, path: &str, field_path: &str) -> Option<ValidationError> {

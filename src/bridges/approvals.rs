@@ -274,8 +274,7 @@ impl ApprovalStep {
         Ok(ApprovalRequest::query()
             .filter(ApprovalRequest::id.eq(id))
             .first()
-            .await
-            .map_err(laravel::Error::from)?)
+            .await?)
     }
 
     async fn close(subject: &ModelRef, request: &ApprovalRequest, outcome: ApprovalStatus) -> Result<(), StepError> {
@@ -494,10 +493,11 @@ impl StepType for ApprovalStep {
     }
 
     async fn reassign(&self, context: &StepContext, to: &[PartyReference]) -> Option<StepOutcome> {
-        Some(reassign(context, to).await.map(|()| StepResult::next())).filter(|outcome| outcome.is_err())
+        Some(reassign(context, to).await.map(|()| StepResult::next())).filter(std::result::Result::is_err)
     }
 }
 
+#[allow(clippy::needless_pass_by_value)] // a `map_err` callback
 fn step_error(error: StepError) -> laravel::Error {
     laravel::Error::msg(error.to_string())
 }
@@ -549,8 +549,7 @@ async fn reassign(context: &StepContext, to: &[PartyReference]) -> Result<(), St
                 .filter(WorkflowWait::status.is_in([WaitStatus::Pending, WaitStatus::Claimed])) {
                 status: WaitStatus::Cancelled,
             })
-            .await
-            .map_err(laravel::Error::from)?;
+            .await?;
             ApprovalStep::close(&subject, &old, ApprovalStatus::Cancelled).await?;
             let replace = Replace {
                 parties: to.to_vec(),
@@ -571,8 +570,7 @@ async fn reassign(context: &StepContext, to: &[PartyReference]) -> Result<(), St
         .filter(WorkflowWait::step_run_id.eq(run.id))
         .filter(WorkflowWait::event_key.eq(key))
         .exists()
-        .await
-        .map_err(laravel::Error::from)?;
+        .await?;
     if !waiting {
         crate::engine::waits::create(
             context.instance(),
@@ -589,9 +587,7 @@ async fn reassign(context: &StepContext, to: &[PartyReference]) -> Result<(), St
     let mut updated = output;
     updated.insert("request_id".to_owned(), json!(new));
     updated.insert("rounds".to_owned(), Value::Array(rounds));
-    update!(StepRun::query().filter(StepRun::id.eq(run.id)) { output: Some(Value::Object(updated)) })
-        .await
-        .map_err(laravel::Error::from)?;
+    update!(StepRun::query().filter(StepRun::id.eq(run.id)) { output: Some(Value::Object(updated)) }).await?;
     Ok(())
 }
 

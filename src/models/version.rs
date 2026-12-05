@@ -93,8 +93,7 @@ impl WorkflowVersion {
         self.review_flags
             .as_ref()
             .and_then(Value::as_array)
-            .map(|flags| flags.iter().filter_map(ReviewFlag::from_value).collect())
-            .unwrap_or_default()
+            .map_or_default(|flags| flags.iter().filter_map(ReviewFlag::from_value).collect())
     }
 
     /// Whether it was published.

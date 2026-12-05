@@ -2,6 +2,8 @@
 //! `Document` subject, `User`s and the `acme.*` step types; plus the test application.
 
 #![allow(dead_code)]
+// Fixture builders take JSON by value, as `json!` literals read best at the call site.
+#![allow(clippy::needless_pass_by_value)]
 
 pub mod steps;
 
@@ -132,6 +134,7 @@ impl WorkflowSubject for Document {
         })
     }
 
+    #[allow(clippy::unused_async_trait_impl)] // the trait method is async
     async fn workflow_can(&self, _user: Option<&ModelRef>, _ability: &str) -> bool {
         self.title.as_deref() != Some(FORBIDDEN)
     }

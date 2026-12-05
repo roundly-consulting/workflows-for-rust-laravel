@@ -22,17 +22,13 @@ impl RunStepJob {
     }
 
     async fn failed(self, _error: &laravel::Error) -> laravel::Result<()> {
-        crate::engine::record::fail_expired(
-            self.step_run_id,
-            StepFailure::transient(
-                FailureCode::WorkerTimeout.as_str(),
-                FailureCode::WorkerTimeout.message(&[]),
-                None,
-                None,
-            ),
+        let failure = StepFailure::transient(
+            FailureCode::WorkerTimeout.as_str(),
+            FailureCode::WorkerTimeout.message(&[]),
             None,
-        )
-        .await?;
+            None,
+        );
+        Box::pin(crate::engine::record::fail_expired(self.step_run_id, failure, None)).await?;
         Ok(())
     }
 }

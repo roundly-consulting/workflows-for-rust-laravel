@@ -50,7 +50,7 @@ pub(crate) async fn execute(
     signal: Option<Signal>,
 ) -> laravel::Result<()> {
     let mut after = Vec::new();
-    db::transaction(async |_| {
+    Box::pin(db::transaction(async |_| {
         let (Some(mut instance), Some(mut run)) = lock(instance, run).await? else {
             return Ok(());
         };
@@ -81,7 +81,7 @@ pub(crate) async fn execute(
         let result = outcome.resolve().await;
         apply(&mut instance, &mut run, result, signal.as_ref(), &mut after).await?;
         Ok(())
-    })
+    }))
     .await?;
     advancer::flush(after).await
 }
@@ -97,7 +97,7 @@ pub(crate) async fn fail_expired(
         return Ok(false);
     };
     let mut after = Vec::new();
-    let failed = db::transaction(async |_| {
+    let failed = Box::pin(db::transaction(async |_| {
         let (Some(mut instance), Some(mut locked)) = lock(found.instance_id, found.id).await? else {
             return Ok(false);
         };
@@ -114,7 +114,7 @@ pub(crate) async fn fail_expired(
         }
         apply(&mut instance, &mut locked, Err(failure), None, &mut after).await?;
         Ok(true)
-    })
+    }))
     .await?;
     advancer::flush(after).await?;
     Ok(failed)

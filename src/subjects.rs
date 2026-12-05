@@ -10,7 +10,6 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use laravel::db::{self, Values, col};
 use laravel::model::Model;
-use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::async_trait;
 use package_toolkit_for_rust_laravel::database::query;
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
@@ -550,7 +549,7 @@ impl Subjects {
     /// Registers `M`.
     pub fn register<M: WorkflowSubject>(&self) {
         let mut kind = M::workflow_type();
-        kind.morph = M::META.morph.to_owned();
+        M::META.morph.clone_into(&mut kind.morph);
         if !valid_type_key(&kind.key) {
             self.error(crate::messages::get(
                 "exceptions.unknown_subject_type",
@@ -848,9 +847,4 @@ impl Subjects {
 /// The current registry (an empty one outside an app).
 pub async fn subjects() -> Subjects {
     crate::registry::instance::<Subjects>().await
-}
-
-/// When a timestamp attribute is set (soft deletes).
-pub(crate) fn instant(value: Option<&Value>) -> Option<Timestamp> {
-    value.and_then(Value::as_str).and_then(crate::time::parse)
 }

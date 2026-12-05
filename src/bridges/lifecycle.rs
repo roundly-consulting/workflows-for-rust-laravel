@@ -57,7 +57,7 @@ impl TransitionAdapter for LifecycleTransitionAdapter {
         let denial = attempt.decision.first();
         Ok(TransitionOutcome::denied(
             denial.map_or_else(|| "denied".to_owned(), |denial| denial.code.clone()),
-            denial.map(|denial| denial.message.clone()).unwrap_or_default(),
+            denial.map_or_default(|denial| denial.message.clone()),
             attempt.decision.is_retryable(),
             attempt.decision.retry_after,
         ))
@@ -77,16 +77,13 @@ impl TransitionAdapter for LifecycleTransitionAdapter {
         let Ok(subjects) = laravel::resolve::<LifecycleSubjects>().await else {
             return Vec::new();
         };
-        subjects
-            .get(morph)
-            .map(|entry| {
-                entry
-                    .lifecycles
-                    .iter()
-                    .map(|(attribute, _)| attribute.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
+        subjects.get(morph).map_or_default(|entry| {
+            entry
+                .lifecycles
+                .iter()
+                .map(|(attribute, _)| attribute.clone())
+                .collect()
+        })
     }
 }
 

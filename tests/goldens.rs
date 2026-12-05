@@ -50,7 +50,7 @@ fn the_json_schemas_match_the_php_twin() {
 #[test]
 fn canonical_encodings_and_checksums_match_the_php_twin() {
     let vectors = golden("checksums.json");
-    let vectors = vectors.as_array().map(Vec::as_slice).unwrap_or_default();
+    let vectors = vectors.as_array().map_or_default(Vec::as_slice);
     assert_eq!(vectors.len(), 5);
     for vector in vectors {
         assert_eq!(graph::encode(&vector["value"]), vector["encoded"], "{}", vector["name"]);
@@ -71,7 +71,7 @@ fn idempotency_digests_match_the_php_twin() {
             .hex(text.as_bytes())
     };
     let vectors = golden("digests.json");
-    let vectors = vectors.as_array().map(Vec::as_slice).unwrap_or_default();
+    let vectors = vectors.as_array().map_or_default(Vec::as_slice);
     assert_eq!(vectors.len(), 5);
     for vector in vectors {
         let text = if vector["kind"] == "start" {
@@ -101,7 +101,7 @@ fn cron_vectors_match_the_php_twin() {
         .unwrap_or(Timestamp::UNIX_EPOCH)
         .in_tz("Europe/Bratislava")
         .unwrap_or_default();
-    let vectors = fixture["vectors"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let vectors = fixture["vectors"].as_array().map_or_default(Vec::as_slice);
     assert_eq!(vectors.len(), 10);
     for vector in vectors {
         let expression = vector["expression"].as_str().unwrap_or_default();
@@ -148,7 +148,7 @@ async fn duration_vectors_match_the_php_twin(app: Application) -> laravel::Resul
 #[test]
 fn failure_details_match_the_php_twin() {
     let vectors = golden("failure-details.json");
-    let vectors = vectors.as_array().map(Vec::as_slice).unwrap_or_default();
+    let vectors = vectors.as_array().map_or_default(Vec::as_slice);
     assert_eq!(vectors.len(), 5);
     for vector in vectors {
         let details = vector["details"].as_object().cloned();
@@ -204,6 +204,11 @@ async fn the_catalogue_template_and_dry_run_match_the_php_twin(app: Application)
     published("flow", flow, None, None).await?;
     let workflows = workflows().await;
 
+    let mut expected = golden("catalogue.json");
+    let keys: Vec<Value> = expected
+        .as_array()
+        .map_or_default(|entries| entries.iter().map(|entry| entry["key"].clone()).collect());
+    // The PHP fixture app boots no bridge: bridged steps an enabled feature adds are left out.
     let catalogue: Vec<Value> = workflows
         .catalogue()
         .export()
@@ -211,13 +216,16 @@ async fn the_catalogue_template_and_dry_run_match_the_php_twin(app: Application)
         .types
         .iter()
         .map(resources::catalogue_entry)
+        .filter(|entry| keys.contains(&entry["key"]))
         .collect();
-    let mut expected = golden("catalogue.json");
     if let Some(entries) = expected.as_array_mut() {
         for entry in entries {
-            // The bridged `transition` step names its Rust twin crate.
+            // The bridged `transition` step names its Rust twin crate (and is there with `lifecycle`).
             if entry["package"] == "roundly-consulting/lifecycle-for-laravel" {
                 entry["package"] = json!("lifecycle-for-rust-laravel");
+                if cfg!(feature = "lifecycle") {
+                    entry["available"] = json!(true);
+                }
             }
         }
     }
@@ -235,14 +243,14 @@ async fn the_catalogue_template_and_dry_run_match_the_php_twin(app: Application)
 fn normalise(value: Value, stored: bool) -> Value {
     match value {
         Value::String(text) => {
-            let ulid = text.len() == 26
+            let ulid_like = text.len() == 26
                 && text
                     .bytes()
                     .all(|byte| byte.is_ascii_digit() || byte.is_ascii_uppercase());
-            let uuid = text.len() == 36 && text.matches('-').count() == 4;
-            if ulid {
+            let dashed_36 = text.len() == 36 && text.matches('-').count() == 4;
+            if ulid_like {
                 json!("<ulid>")
-            } else if uuid {
+            } else if dashed_36 {
                 json!("<uuid>")
             } else if let Some(rest) = text.strip_prefix("wf:") {
                 json!(format!("wf:<ulid>{}", rest.get(26..).unwrap_or_default()))

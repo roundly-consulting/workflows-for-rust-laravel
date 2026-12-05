@@ -17,7 +17,9 @@ pub use self::builtin::{
 };
 pub(crate) use self::builtin::{assert_not_refused, is_event_key};
 pub use self::context::StepContext;
-pub(crate) use self::context::{authorize, capped, inputs, once, recall, resolve_parties, unresolved};
+#[cfg(feature = "approvals")]
+pub(crate) use self::context::resolve_parties;
+pub(crate) use self::context::{authorize, capped, unresolved};
 use crate::data::{RetryPolicy, SideEffect, Signal, ValidationError};
 use crate::enums::{FieldType, SignalKind};
 use crate::error::WorkflowsError;
@@ -289,8 +291,8 @@ pub enum StepError {
         code: String,
         /// The message.
         message: String,
-        /// Structured details.
-        details: Option<Map<String, Value>>,
+        /// Structured details (boxed: they're rare and the error stays small).
+        details: Option<Box<Map<String, Value>>>,
     },
     /// A transient failure the retry policy retries.
     Retryable {
@@ -300,8 +302,8 @@ pub enum StepError {
         message: String,
         /// When to retry at the earliest.
         retry_after: Option<Timestamp>,
-        /// Structured details.
-        details: Option<Map<String, Value>>,
+        /// Structured details (boxed: they're rare and the error stays small).
+        details: Option<Box<Map<String, Value>>>,
     },
     /// A package error.
     Workflows(WorkflowsError),
@@ -343,7 +345,7 @@ impl StepError {
     ///
     /// [`WorkflowsError::InvalidFailureDetails`] when they nest too deep.
     pub fn with_details(self, details: Map<String, Value>) -> Result<Self, WorkflowsError> {
-        let normalised = crate::failure::normalise_details(Some(details))?;
+        let normalised = crate::failure::normalise_details(Some(details))?.map(Box::new);
         Ok(match self {
             Self::Failed { code, message, .. } => Self::Failed {
                 code,

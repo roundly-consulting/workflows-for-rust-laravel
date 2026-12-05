@@ -132,7 +132,7 @@ fn walk(schema: &Value, type_key: &str, path: &str, depth: usize, extensions: &[
             "format" if !value.as_str().is_some_and(|format| FORMATS.contains(&format)) => {
                 return Err(keyword_error(type_key, "format", path));
             }
-            "pattern" if !value.as_str().is_some_and(|pattern| compile(pattern).is_some()) => {
+            "pattern" if value.as_str().is_none_or(|pattern| compile(pattern).is_none()) => {
                 return Err(WorkflowsError::InvalidStepType {
                     key: type_key.to_owned(),
                     problem: StepTypeProblem::Pattern {
@@ -209,6 +209,7 @@ struct Validator {
 }
 
 impl Validator {
+    #[allow(clippy::too_many_lines)]
     fn check(&mut self, schema: &Value, value: &Value, path: &str, depth: usize, errors: &mut Vec<SchemaError>) {
         self.checks += 1;
         if self.checks > MAX_CHECKS || depth > MAX_DEPTH {
@@ -442,9 +443,12 @@ fn check_string(schema: &Map<String, Value>, text: &str, path: &str, errors: &mu
     }
 }
 
+/// A numeric bound test: `(value, limit) -> holds`.
+type Bound = fn(f64, f64) -> bool;
+
 fn check_number(schema: &Map<String, Value>, value: &Value, path: &str, errors: &mut Vec<SchemaError>) {
     let number = value.as_f64().unwrap_or_default();
-    let tests: [(&str, fn(f64, f64) -> bool); 4] = [
+    let tests: [(&str, Bound); 4] = [
         ("minimum", |value, limit| value >= limit),
         ("maximum", |value, limit| value <= limit),
         ("exclusiveMinimum", |value, limit| value > limit),
@@ -459,7 +463,7 @@ fn check_number(schema: &Map<String, Value>, value: &Value, path: &str, errors: 
     }
     if let Some(multiple) = schema.get("multipleOf").and_then(Value::as_i64)
         && multiple > 0
-        && !value.as_i64().is_some_and(|int| int % multiple == 0)
+        && value.as_i64().is_none_or(|int| int % multiple != 0)
     {
         errors.push(SchemaError::new(path, "multipleOf", multiple.to_string()));
     }
@@ -776,7 +780,11 @@ impl ConfigSchema {
         default: Option<Value>,
     ) -> Self {
         let values: Vec<Value> = values.into_iter().map(Into::into).collect();
-        self.with(name, prop, json!({"enum": values, "default": default}))
+        let schema = Map::from_iter([
+            ("enum".to_owned(), Value::Array(values)),
+            ("default".to_owned(), default.unwrap_or(Value::Null)),
+        ]);
+        self.with(name, prop, Value::Object(schema))
     }
 
     /// A list of `items` (a schema, or a type name).

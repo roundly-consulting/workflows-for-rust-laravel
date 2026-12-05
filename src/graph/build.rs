@@ -210,8 +210,9 @@ impl When {
 
     /// The condition doesn't hold.
     #[must_use]
+    #[allow(clippy::should_implement_trait)] // the PHP `When::not`; `!when` would read oddly
     pub fn not(condition: Self) -> Self {
-        Self(json!({"not": condition.0}))
+        Self(Value::Object(Map::from_iter([("not".to_owned(), condition.0)])))
     }
 
     /// One clause.
@@ -374,7 +375,7 @@ pub struct Trigger(Map<String, Value>);
 
 impl Trigger {
     fn of(value: Value) -> Self {
-        Self(value.as_object().cloned().unwrap_or_default())
+        Self(object(value))
     }
 
     /// Started by hand (or the API), with optional inputs.
@@ -701,7 +702,7 @@ impl GraphBuilder {
     }
 
     fn with(self, id: &str, kind: &str, config: Value) -> Self {
-        self.node(id, kind, config.as_object().cloned().unwrap_or_default())
+        self.node(id, kind, object(config))
     }
 
     /// Removes a node and its edges.
@@ -725,7 +726,11 @@ impl GraphBuilder {
     /// A yes/no condition (`yes` / `no` outcomes).
     #[must_use]
     pub fn condition(self, id: &str, when: When) -> Self {
-        self.with(id, "condition", json!({"when": when.0}))
+        self.with(
+            id,
+            "condition",
+            Value::Object(Map::from_iter([("when".to_owned(), when.0)])),
+        )
     }
 
     /// A multi-way branch: the first matching case's outcome, else `default`.
@@ -1029,4 +1034,12 @@ fn edge(from: &str, to: &str, outcome: Option<&str>) -> Map<String, Value> {
         edge.insert("outcome".to_owned(), Value::String(outcome.to_owned()));
     }
     edge
+}
+
+/// The object `value` holds (anything else is empty).
+fn object(value: Value) -> Map<String, Value> {
+    match value {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
 }

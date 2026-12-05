@@ -48,7 +48,15 @@ impl StartInstance {
         }
         let mut out = None;
         let work = async {
-            out = Some(start(definition, &data, definition_owner.as_ref(), instance_owner.as_ref()).await);
+            out = Some(
+                Box::pin(start(
+                    definition,
+                    &data,
+                    definition_owner.as_ref(),
+                    instance_owner.as_ref(),
+                ))
+                .await,
+            );
             Ok(())
         };
         crate::contracts::owner_context()
@@ -77,6 +85,7 @@ pub(crate) fn assert_key(role: &str, reference: Option<&ModelRef>) -> Result<()>
     )))
 }
 
+#[allow(clippy::too_many_lines)]
 async fn start(
     mut definition: WorkflowDefinition,
     data: &StartData,

@@ -5,7 +5,7 @@ use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value};
 
 use crate::data::ValidationError;
-use crate::error::{Result, WorkflowsError};
+use crate::error::Result;
 
 #[cfg(feature = "approvals")]
 pub mod approvals;
@@ -57,6 +57,7 @@ pub fn available(name: &str) -> bool {
 }
 
 /// Whether the form `form` exists (`None`: no forms bridge).
+#[cfg_attr(not(feature = "forms"), allow(clippy::unused_async))]
 pub(crate) async fn forms_exist(form: &str) -> Option<bool> {
     #[cfg(feature = "forms")]
     return Some(forms::exists(form).await);
@@ -68,6 +69,7 @@ pub(crate) async fn forms_exist(form: &str) -> Option<bool> {
 }
 
 /// Validates (and optionally submits) a form trigger's input.
+#[cfg_attr(not(feature = "forms"), allow(clippy::unused_async))]
 pub(crate) async fn validate_form(
     form: &str,
     input: &Map<String, Value>,
@@ -87,7 +89,7 @@ pub(crate) async fn validate_form(
                     .message(&[("package", "forms-for-rust-laravel".to_owned())]),
             ],
         );
-        Err(WorkflowsError::InvalidTriggerInput { errors })
+        Err(crate::error::WorkflowsError::InvalidTriggerInput { errors })
     }
 }
 

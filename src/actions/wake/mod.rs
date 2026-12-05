@@ -2,6 +2,7 @@
 
 mod reclaim;
 mod schedules;
+#[allow(clippy::module_inception)]
 mod wake;
 
 pub(crate) use reclaim::Reclaim;

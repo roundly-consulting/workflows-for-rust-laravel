@@ -78,6 +78,7 @@ async fn a_definition_moves_through_its_lifecycle(app: Application) -> laravel::
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // one case per validation code, as the PHP twin's test
 #[laravel::test(app = common::create)]
 async fn validation_reports_every_broken_rule(app: Application) -> laravel::Result<()> {
     freeze(&app);
@@ -237,6 +238,10 @@ async fn validation_reports_every_broken_rule(app: Application) -> laravel::Resu
             ValidationCode::AdapterMissing,
         ),
     ];
+    // With the lifecycle bridge the `transition` step has its adapter.
+    let cases = cases
+        .into_iter()
+        .filter(|(_, code)| !(cfg!(feature = "lifecycle") && *code == ValidationCode::AdapterMissing));
     for (graph, code) in cases {
         let report = workflows
             .versions()
@@ -257,14 +262,13 @@ async fn validation_reports_every_broken_rule(app: Application) -> laravel::Resu
             );
         }
     }
-    assert!(
-        workflows
-            .versions()
-            .validate(common::review_graph(7), Some("document".into()), None)
-            .await
-            .valid()
-            || true
-    );
+    let report = workflows
+        .versions()
+        .validate(common::review_graph(7), Some("document".into()), None)
+        .await;
+    // The review graph is sound apart from its child workflow, which this test never creates.
+    let codes: Vec<ValidationCode> = report.errors.iter().map(|error| error.code).collect();
+    assert_eq!(codes, vec![ValidationCode::UnknownDefinition]);
     Ok(())
 }
 
@@ -291,7 +295,7 @@ async fn templates_export_and_import_with_review_flags(app: Application) -> lara
         .import(template.clone(), Some(common::r(&beta)), Some("copied".into()))
         .await?;
     assert_eq!(imported.definition.key, "copied");
-    assert!(!imported.flags.is_empty());
+    assert_ne!(imported.flags, [] as [workflows_for_rust_laravel::data::ReviewFlag; 0]);
     let flag = &imported.flags[0];
     let resolved = workflows
         .definition("copied", Some(common::r(&beta)))
@@ -370,7 +374,7 @@ async fn dry_runs_walk_the_graph_without_side_effects(app: Application) -> larav
         .await?
         .explore()
         .await?;
-    assert!(!tree.paths().is_empty());
+    assert_ne!(tree.paths(), [] as [&workflows_for_rust_laravel::data::DryRunResult; 0]);
     assert!(tree.to_value().is_object());
     Ok(())
 }

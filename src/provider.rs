@@ -97,7 +97,7 @@ impl WorkflowsServiceProvider {
     pub fn team_subject<M: WorkflowSubject + Clone + teams_for_rust_laravel::BelongsToTeam>(mut self) -> Self {
         self = self.subject::<M>();
         self.registrations.push(Arc::new(|registries| {
-            crate::bridges::teams::owned_by_team::<M>(registries.subjects)
+            crate::bridges::teams::owned_by_team::<M>(registries.subjects);
         }));
         self
     }
@@ -144,7 +144,7 @@ impl WorkflowsServiceProvider {
     pub fn escalation_action(mut self, kind: &str, action: Arc<dyn EscalationAction>) -> Self {
         let kind = kind.to_owned();
         self.registrations.push(Arc::new(move |registries| {
-            registries.escalations.register(&kind, action.clone())
+            registries.escalations.register(&kind, action.clone());
         }));
         self
     }
@@ -170,9 +170,9 @@ impl WorkflowsServiceProvider {
             let key = key.clone();
             let mapper = mapper.clone();
             app.events().listen(move |event: Event<E>| {
-                let mapped = mapper(&event);
+                let payload = mapper(&event);
                 let key = key.clone();
-                async move { report(crate::listeners::emit_mapped(key, mapped).await) }
+                async move { report(crate::listeners::emit_mapped(key, payload).await) }
             });
         }));
         self

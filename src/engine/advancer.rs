@@ -123,17 +123,16 @@ pub(crate) async fn create_run(
     visit: Option<i64>,
     key: Option<String>,
 ) -> Result<StepRun> {
-    let visit = match visit {
-        Some(visit) => visit,
-        None => {
-            let count = StepRun::query()
-                .filter(StepRun::instance_id.eq(instance.id))
-                .filter(StepRun::node_id.eq(node.id.clone()))
-                .filter(StepRun::attempt.eq(1_i64))
-                .count()
-                .await?;
-            i64::try_from(count).unwrap_or(i64::MAX) + 1
-        }
+    let visit = if let Some(visit) = visit {
+        visit
+    } else {
+        let count = StepRun::query()
+            .filter(StepRun::instance_id.eq(instance.id))
+            .filter(StepRun::node_id.eq(node.id.clone()))
+            .filter(StepRun::attempt.eq(1_i64))
+            .count()
+            .await?;
+        i64::try_from(count).unwrap_or(i64::MAX) + 1
     };
     let key = key.unwrap_or_else(|| self::key(instance, &node.id, visit));
     Ok(create!(StepRun {

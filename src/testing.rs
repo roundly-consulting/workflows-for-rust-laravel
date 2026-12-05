@@ -21,7 +21,7 @@ pub enum Scripted {
     /// Completes with this outcome.
     Outcome(String),
     /// Returns this result.
-    Result(StepResult),
+    Result(Box<StepResult>),
     /// Calls this.
     With(Arc<dyn Fn(&StepContext) -> StepOutcome + Send + Sync>),
 }
@@ -44,7 +44,7 @@ impl From<&str> for Scripted {
 
 impl From<StepResult> for Scripted {
     fn from(result: StepResult) -> Self {
-        Self::Result(result)
+        Self::Result(Box::new(result))
     }
 }
 
@@ -184,8 +184,7 @@ impl StepType for ScriptedStepType {
     fn owner_specific_paths(&self) -> Vec<String> {
         self.original
             .as_ref()
-            .map(|original| original.owner_specific_paths())
-            .unwrap_or_default()
+            .map_or_default(|original| original.owner_specific_paths())
     }
 
     async fn handle(&self, context: &StepContext) -> StepOutcome {
@@ -195,7 +194,7 @@ impl StepType for ScriptedStepType {
             .push(context.clone());
         match &self.result {
             Scripted::Outcome(outcome) => Ok(StepResult::complete(outcome, Map::new())),
-            Scripted::Result(result) => Ok(result.clone()),
+            Scripted::Result(result) => Ok((**result).clone()),
             Scripted::With(script) => script(context),
         }
     }
@@ -211,18 +210,24 @@ impl StepType for ScriptedStepType {
     }
 }
 
+/// A faked key, its stand-in and the type it replaced.
+type FakedStep = (String, Arc<ScriptedStepType>, Option<Arc<dyn StepType>>);
+
 /// The step types a test scripted; dropping it (or [`restore`](Self::restore)) puts the
 /// originals back.
 #[derive(Default)]
 pub struct FakedSteps {
     catalogue: Option<StepCatalogue>,
-    scripted: Vec<(String, Arc<ScriptedStepType>, Option<Arc<dyn StepType>>)>,
+    scripted: Vec<FakedStep>,
 }
 
 impl std::fmt::Debug for FakedSteps {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let keys: Vec<&str> = self.scripted.iter().map(|(key, _, _)| key.as_str()).collect();
-        formatter.debug_struct("FakedSteps").field("scripted", &keys).finish()
+        formatter
+            .debug_struct("FakedSteps")
+            .field("scripted", &keys)
+            .finish_non_exhaustive()
     }
 }
 
@@ -284,8 +289,7 @@ impl FakedSteps {
             .iter()
             .rev()
             .find(|(known, _, _)| known == key)
-            .map(|(_, scripted, _)| scripted.runs())
-            .unwrap_or_default()
+            .map_or_default(|(_, scripted, _)| scripted.runs())
     }
 
     /// Asserts the scripted type `key` ran (`times` times, matching `filter`).

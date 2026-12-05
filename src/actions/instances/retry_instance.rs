@@ -31,8 +31,7 @@ impl RetryInstance {
                 .filter(WorkflowDefinition::id.eq(instance.definition_id))
                 .first()
                 .await?
-                .map(|definition| definition.key)
-                .unwrap_or_default();
+                .map_or_default(|definition| definition.key);
             return Err(WorkflowsError::OwnerPaused { key });
         }
         let id = instance.id;

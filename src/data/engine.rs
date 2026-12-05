@@ -233,8 +233,7 @@ impl PartyReference {
     pub fn list(payload: Option<&Value>) -> Vec<Self> {
         payload
             .and_then(Value::as_array)
-            .map(|items| items.iter().filter_map(Self::from_value).collect())
-            .unwrap_or_default()
+            .map_or_default(|items| items.iter().filter_map(Self::from_value).collect())
     }
 }
 

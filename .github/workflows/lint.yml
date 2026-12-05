@@ -5,7 +5,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  FEATURES: ""
+  FEATURES: "sqlite,approvals,forms,lifecycle,notifications,opening-hours,teams,webhooks"
 
 jobs:
   lint:

@@ -20,7 +20,7 @@ const SUCCESS: u8 = 0;
 const FAILURE: u8 = 1;
 
 fn when(at: Option<Timestamp>) -> String {
-    at.map(stored).unwrap_or_default()
+    at.map_or_default(stored)
 }
 
 /// The `--owner-type`/`--owner-id` owner: `Err(())` (reported) when the model is gone.
@@ -36,12 +36,11 @@ async fn owner(
         kind,
         crate::subjects::int_key(&id).map_or_else(|| RefKey::from(id.clone()), RefKey::from),
     );
-    match crate::engine::runtime::existing(Some(reference)).await? {
-        Some(owner) => Ok(Ok(Some(owner))),
-        None => {
-            console.error("Owner not found.");
-            Ok(Err(()))
-        }
+    if let Some(owner) = crate::engine::runtime::existing(Some(reference)).await? {
+        Ok(Ok(Some(owner)))
+    } else {
+        console.error("Owner not found.");
+        Ok(Err(()))
     }
 }
 
@@ -62,16 +61,12 @@ fn failed(console: &mut Console, error: &WorkflowsError) -> u8 {
 #[command("workflows:wake")]
 pub async fn wake(console: &mut Console) -> laravel::Result<u8> {
     let report = workflows().await.wake(None).await?;
-    let rows: Vec<[String; 2]> = report
-        .to_value()
-        .as_object()
-        .map(|members| {
-            members
-                .iter()
-                .map(|(what, count)| [what.clone(), count.to_string()])
-                .collect()
-        })
-        .unwrap_or_default();
+    let rows: Vec<[String; 2]> = report.to_value().as_object().map_or_default(|members| {
+        members
+            .iter()
+            .map(|(what, count)| [what.clone(), count.to_string()])
+            .collect()
+    });
     console.table(["What", "Count"], rows);
     Ok(SUCCESS)
 }
@@ -324,14 +319,12 @@ pub async fn list(
             .filter(crate::models::WorkflowDefinition::id.eq(instance.definition_id))
             .first()
             .await?
-            .map(|definition| definition.key)
-            .unwrap_or_default();
+            .map_or_default(|definition| definition.key);
         let version = crate::models::WorkflowVersion::query()
             .filter(crate::models::WorkflowVersion::id.eq(instance.version_id))
             .first()
             .await?
-            .map(|version| version.number.to_string())
-            .unwrap_or_default();
+            .map_or_default(|version| version.number.to_string());
         rows.push([
             instance.ulid.clone(),
             definition,
@@ -360,9 +353,7 @@ pub async fn list(
 }
 
 fn reference(reference: Option<ModelRef>) -> String {
-    reference
-        .map(|reference| format!("{}#{}", reference.kind, reference.id))
-        .unwrap_or_default()
+    reference.map_or_default(|reference| format!("{}#{}", reference.kind, reference.id))
 }
 
 /// Shows an instance with its step log, waits and next escalation.
@@ -406,13 +397,11 @@ pub async fn show(
             detail
                 .definition
                 .as_ref()
-                .map(|definition| definition.key.clone())
-                .unwrap_or_default(),
+                .map_or_default(|definition| definition.key.clone()),
             detail
                 .version
                 .as_ref()
-                .map(|version| version.number.to_string())
-                .unwrap_or_default(),
+                .map_or_default(|version| version.number.to_string()),
             instance.status.as_str().to_owned(),
             reference(instance.owner()),
             reference(instance.subject()),
@@ -500,10 +489,7 @@ pub async fn sync(
                     definition.file.clone(),
                     definition.key.clone().unwrap_or_default(),
                     definition.status.as_str().to_owned(),
-                    definition
-                        .version
-                        .map(|version| version.to_string())
-                        .unwrap_or_default(),
+                    definition.version.map_or_default(|version| version.to_string()),
                     if definition.draft_overwritten {
                         "replaced a draft edited elsewhere".to_owned()
                     } else {
@@ -550,8 +536,8 @@ pub async fn export(
     };
     let directory = path
         .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| WorkflowsConfig::current().sync_path);
-    let file = format!("{}/{}.json", directory.trim_end_matches('/'), template.key);
+        .map_or_else(|| WorkflowsConfig::current().sync_dir(), PathBuf::from);
+    let file = directory.join(format!("{}.json", template.key));
     tokio::fs::create_dir_all(&directory).await?;
     let encoded = crate::support::php_json(
         &template.to_value(),
@@ -561,7 +547,7 @@ pub async fn export(
         },
     );
     tokio::fs::write(&file, format!("{encoded}\n")).await?;
-    console.line(format!("Exported to {file}."));
+    console.line(format!("Exported to {}.", file.display()));
     Ok(SUCCESS)
 }
 
@@ -572,13 +558,16 @@ pub async fn make_step(console: &mut Console, name: String) -> laravel::Result<u
         console.error("The name must be a Rust type name (PascalCase).");
         return Ok(FAILURE);
     };
-    let file = PathBuf::from("src/workflows/steps").join(format!("{}.rs", stub.module));
+    let relative = PathBuf::from("src/workflows/steps").join(format!("{}.rs", stub.module));
+    let file = laravel::config().app.base_path.join(&relative);
     if tokio::fs::try_exists(&file).await.unwrap_or(false) {
         console.error("Workflow step already exists.");
         return Ok(FAILURE);
     }
-    tokio::fs::create_dir_all("src/workflows/steps").await?;
+    if let Some(dir) = file.parent() {
+        tokio::fs::create_dir_all(dir).await?;
+    }
     tokio::fs::write(&file, stub.source).await?;
-    console.line(format!("Workflow step [{}] created successfully.", file.display()));
+    console.line(format!("Workflow step [{}] created successfully.", relative.display()));
     Ok(SUCCESS)
 }

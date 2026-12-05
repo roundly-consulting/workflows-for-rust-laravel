@@ -106,7 +106,7 @@ async fn evaluate(id: i64, now: Timestamp) -> Result<i64> {
         payload.insert("timezone".to_owned(), Value::from(timezone.clone()));
         payload.insert("at".to_owned(), Value::from(crate::time::iso(slot.timestamp())));
         if !trigger.get("for_each").is_some_and(crate::php::is_array) {
-            return Ok(start(&locked.key, owner.clone(), None, key, payload).await?);
+            return start(&locked.key, owner.clone(), None, key, payload).await;
         }
         let mut found: Option<Vec<HostModel>> = None;
         let work_owner = owner.clone();

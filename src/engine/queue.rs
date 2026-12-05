@@ -64,7 +64,7 @@ async fn push(work: Work) -> laravel::Result<()> {
             runner
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push_back(work.clone())
+                .push_back(work.clone());
         })
         .is_ok()
     {

@@ -219,6 +219,20 @@ impl WorkflowsConfig {
         self.max_starts_per_minute.0
     }
 
+    /// The sync directory: `WORKFLOWS_SYNC_PATH`, a relative path read from the app's base
+    /// path (PHP's default is `resource_path('workflows')`).
+    #[must_use]
+    pub fn sync_dir(&self) -> std::path::PathBuf {
+        let path = std::path::PathBuf::from(&self.sync_path);
+        if path.is_absolute() {
+            return path;
+        }
+        match Context::current() {
+            Some(_) => laravel::config().app.base_path.join(&path),
+            None => path,
+        }
+    }
+
     /// The webhooks `verify` prefix, slashes trimmed.
     #[must_use]
     pub fn prefix(&self) -> String {
@@ -590,9 +604,7 @@ impl FromStr for HandlerAlias {
         if value.eq_ignore_ascii_case("off") || value.eq_ignore_ascii_case("false") {
             return Ok(Self(None));
         }
-        let valid = Regex::new(r"^[a-z0-9][a-z0-9_.-]{0,99}$")
-            .ok()
-            .is_some_and(|pattern| pattern.is_match(value));
+        let valid = Regex::new(r"^[a-z0-9][a-z0-9_.-]{0,99}$").is_ok_and(|pattern| pattern.is_match(value));
         if !valid {
             return Err("expected a handler alias (a-z, 0-9, _ . -), or off to register none".to_owned());
         }

@@ -235,6 +235,7 @@ pub fn valid_node_id(id: &str) -> bool {
 
 /// Structural problems of a raw graph document (a non-empty list stops validation).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn structure(raw: &Value) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     let object = raw.as_object();
@@ -349,11 +350,7 @@ pub fn structure(raw: &Value) -> Vec<ValidationError> {
             ));
             continue;
         }
-        if !node
-            .get("type")
-            .and_then(Value::as_str)
-            .is_some_and(|kind| !kind.is_empty())
-        {
+        if node.get("type").and_then(Value::as_str).is_none_or(str::is_empty) {
             errors.push(ValidationError::make(
                 ValidationCode::InvalidStructure,
                 Some(id),
@@ -456,16 +453,11 @@ pub fn parse(raw: &Value) -> Graph {
         let escalations = node
             .get("escalations")
             .and_then(Value::as_array)
-            .map(|levels| levels.iter().filter_map(php_object).map(string_keyed).collect())
-            .unwrap_or_default();
+            .map_or_default(|levels| levels.iter().filter_map(php_object).map(string_keyed).collect());
         nodes.push(Node {
             id: id.to_owned(),
             kind: node.get("type").and_then(Value::as_str).unwrap_or_default().to_owned(),
-            config: node
-                .get("config")
-                .and_then(php_object)
-                .map(string_keyed)
-                .unwrap_or_default(),
+            config: node.get("config").and_then(php_object).map_or_default(string_keyed),
             retry: node.get("retry").and_then(php_object).map(string_keyed),
             escalations,
             ui: node.get("ui").and_then(php_object).map(string_keyed),
@@ -490,10 +482,7 @@ pub fn parse(raw: &Value) -> Graph {
     }
     Graph {
         schema: get("schema").and_then(Value::as_str).unwrap_or_default().to_owned(),
-        settings: get("settings")
-            .and_then(php_object)
-            .map(string_keyed)
-            .unwrap_or_default(),
+        settings: get("settings").and_then(php_object).map_or_default(string_keyed),
         nodes,
         edges,
     }

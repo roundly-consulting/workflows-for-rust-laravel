@@ -63,7 +63,7 @@ impl Reclaim {
                 None,
                 None,
             );
-            if record::fail_expired(run.id, failure, Some(now)).await? {
+            if Box::pin(record::fail_expired(run.id, failure, Some(now))).await? {
                 leases += 1;
             }
         }

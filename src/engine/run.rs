@@ -68,7 +68,7 @@ async fn run_claimed(instance: i64, run: i64) -> laravel::Result<()> {
     .await?;
     let signal = Signal::from_value(run.resume_signal.as_ref());
     let outcome = attempts::run(&instance, &mut run, signal.as_ref()).await?;
-    record::execute(instance.id, run.id, token, outcome, signal).await
+    Box::pin(record::execute(instance.id, run.id, token, outcome, signal)).await
 }
 
 async fn claim_run(instance: i64, run: i64) -> laravel::Result<Option<Claimed>> {
@@ -162,9 +162,10 @@ async fn resume_claimed(instance: i64, run: i64, wait: Option<i64>, kind: Signal
     .dispatch()
     .await?;
     let outcome = attempts::run(&instance, &mut run, Some(&signal)).await?;
-    record::execute(instance.id, run.id, token, outcome, Some(signal)).await
+    Box::pin(record::execute(instance.id, run.id, token, outcome, Some(signal))).await
 }
 
+#[allow(clippy::too_many_lines)]
 async fn claim_resume(
     instance: i64,
     run: i64,

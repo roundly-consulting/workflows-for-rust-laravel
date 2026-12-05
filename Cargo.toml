@@ -49,6 +49,12 @@ tokio = { version = "1", features = ["rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
+# The webhooks bridge test boots webhooks with the providers it requires.
+http-client-rate-limits-for-rust-laravel = { version = "0.1", path = "../http-client-rate-limits-for-rust-laravel" }
+# The forms bridge test boots forms with its media library.
+media-library-for-rust-laravel = { version = "0.1", path = "../media-library-for-rust-laravel" }
+safe-fetch-for-rust-laravel = { version = "0.1", path = "../safe-fetch-for-rust-laravel" }
+sentinel-for-rust-laravel = { version = "0.1", path = "../sentinel-for-rust-laravel" }
 laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
 testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

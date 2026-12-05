@@ -93,6 +93,7 @@ async fn exported_definitions(owner: &ModelRef) -> Result<Vec<ExportedDefinition
     Ok(exported)
 }
 
+#[allow(clippy::too_many_lines)]
 async fn runs(owner: &ModelRef) -> Result<Vec<RunSummary>> {
     let Some(owner_id) = crate::subjects::bigint(owner) else {
         return Ok(Vec::new());
