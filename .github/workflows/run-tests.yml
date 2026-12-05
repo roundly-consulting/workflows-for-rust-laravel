@@ -7,6 +7,8 @@ env:
   CARGO_TERM_COLOR: always
   # Cargo features the test run enables. A database crate needs a driver for standalone tests.
   FEATURES: "sqlite,approvals,forms,lifecycle,notifications,opening-hours,teams,webhooks"
+  # No debug info: ~55 test binaries with it fill the runner's disk (the linker dies with SIGBUS).
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   test:
