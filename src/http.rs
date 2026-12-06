@@ -10,7 +10,7 @@ use crate::handles::workflows;
 use crate::support::{PhpJson, php_json};
 
 /// The PHP twin's route name. Laravel Rust names a route by its handler, so link to this one
-/// with `laravel::routing::url::route(workflows_for_rust_laravel::http::start, hook)`.
+/// with [`laravel::url::route`]`(workflows_for_rust_laravel::http::start, hook)`.
 pub const ROUTE: &str = "workflows.webhooks.start";
 
 /// Mounts `POST {prefix}/hooks/{hook}` (`WORKFLOWS_WEBHOOKS_PREFIX`) when

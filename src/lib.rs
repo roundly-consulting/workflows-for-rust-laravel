@@ -59,8 +59,12 @@ pub use listeners::{EventMappings, MappedEvent, WorkflowEvent};
 pub use manager::WorkflowsManager;
 pub use provider::WorkflowsServiceProvider;
 
-#[doc(hidden)]
+/// `label()`, `color()` and `to_options()` on the package's enums.
+pub use enums_for_rust_laravel::Helpers;
+/// For hosts implementing the package's contracts (`WorkflowSubject`, `ResolvesSystemUser`, …).
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// Host references, as the API takes them, and their swappable JSON rendering.
+pub use package_toolkit_for_rust_laravel::reference::{DefaultReference, ModelRef, RefKey, RenderReference};
 
 /// The translation namespace: `workflows::validation.unknown_type`.
 pub const NAMESPACE: &str = "workflows";

@@ -43,7 +43,10 @@ impl std::fmt::Debug for Workflows {
 /// manager itself outside an app.
 pub async fn workflows() -> Workflows {
     let bound: Option<Arc<dyn WorkflowsApi>> = if laravel::context::Context::current().is_some() {
-        laravel::resolve::<dyn WorkflowsApi>().await.ok().map(Arc::from)
+        package_toolkit_for_rust_laravel::app::resolve::<dyn WorkflowsApi>()
+            .await
+            .ok()
+            .map(Arc::from)
     } else {
         None
     };

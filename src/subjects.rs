@@ -416,20 +416,14 @@ pub(crate) fn ref_key(value: &Value) -> Option<RefKey> {
     }
 }
 
-/// A canonical integer string (`"5"`, never `"05"`).
+/// A canonical integer key string (`"5"`, never `"05"`, `"+5"`, `"-5"` or `" 5"`).
 pub(crate) fn int_key(text: &str) -> Option<i64> {
-    let canonical = !text.is_empty()
-        && (text == "0" || (!text.starts_with('0') && !text.starts_with("-0")))
-        && text.trim_start_matches('-').bytes().all(|byte| byte.is_ascii_digit());
-    canonical.then(|| text.parse().ok()).flatten()
+    package_toolkit_for_rust_laravel::reference::parse_int_key(text)
 }
 
 /// The bigint key of a reference.
 pub(crate) fn bigint(reference: &ModelRef) -> Option<i64> {
-    match &reference.id {
-        RefKey::Int(id) => Some(*id),
-        RefKey::String(id) => int_key(id),
-    }
+    reference.int_key()
 }
 
 /// `type:id` (PHP `Owners::scope`), `*` for none.
@@ -916,4 +910,18 @@ impl Subjects {
 /// The current registry (an empty one outside an app).
 pub async fn subjects() -> Subjects {
     crate::registry::instance::<Subjects>().await
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    #[test]
+    fn a_host_key_is_read_canonically() {
+        assert_eq!(int_key("5"), Some(5));
+        for spelling in ["05", "+5", " 5", "-5", "5a"] {
+            assert_eq!(int_key(spelling), None, "{spelling}");
+        }
+        assert_eq!(bigint(&ModelRef::new("user", "-5")), None);
+    }
 }

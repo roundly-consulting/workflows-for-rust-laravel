@@ -64,7 +64,9 @@ impl TransitionAdapter for LifecycleTransitionAdapter {
     }
 
     async fn has_transition(&self, morph: &str, lifecycle: Option<&str>, transition: &str) -> Option<bool> {
-        let subjects = laravel::resolve::<LifecycleSubjects>().await.ok()?;
+        let subjects = package_toolkit_for_rust_laravel::app::resolve::<LifecycleSubjects>()
+            .await
+            .ok()?;
         let entry = subjects.get(morph).ok()?;
         Some(
             entry
@@ -74,7 +76,7 @@ impl TransitionAdapter for LifecycleTransitionAdapter {
     }
 
     async fn state_attributes(&self, morph: &str) -> Vec<String> {
-        let Ok(subjects) = laravel::resolve::<LifecycleSubjects>().await else {
+        let Ok(subjects) = package_toolkit_for_rust_laravel::app::resolve::<LifecycleSubjects>().await else {
             return Vec::new();
         };
         subjects.get(morph).map_or_default(|entry| {

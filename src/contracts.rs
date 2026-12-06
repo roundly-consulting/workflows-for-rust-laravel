@@ -205,7 +205,10 @@ pub trait ResolvesCalendarOwner: Send + Sync {
 
 async fn bound<T: ?Sized + Send + Sync + 'static>() -> Option<Arc<T>> {
     laravel::context::Context::current()?;
-    laravel::resolve::<T>().await.ok().map(Arc::from)
+    package_toolkit_for_rust_laravel::app::resolve::<T>()
+        .await
+        .ok()
+        .map(Arc::from)
 }
 
 pub(crate) async fn authorizer() -> Arc<dyn AuthorizesSteps> {

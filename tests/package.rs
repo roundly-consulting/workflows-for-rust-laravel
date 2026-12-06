@@ -23,3 +23,11 @@ fn every_language_has_the_same_lines() {
 fn the_manager_reaches_every_action() {
     testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 27);
 }
+
+// Outside a running application the API answers an error instead of panicking.
+#[tokio::test]
+async fn the_api_outside_an_app_is_an_error() {
+    let workflows = workflows_for_rust_laravel::workflows().await;
+    assert!(workflows.api().wake(None).await.is_err());
+    assert!(workflows.api().prune().await.is_err());
+}
