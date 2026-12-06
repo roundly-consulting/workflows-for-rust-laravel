@@ -270,8 +270,9 @@ impl WorkflowsConfig {
                 ));
             }
         }
+        // PHP's strict check: `UTC` or a canonical name `DateTimeZone::listIdentifiers()` lists.
         if let Some(zone) = self.timezone.as_deref().map(str::trim).filter(|zone| !zone.is_empty())
-            && laravel::time::tz::TimeZone::get(zone).is_err()
+            && !crate::time::is_zone(zone)
         {
             return Err(ConfigError::invalid("WORKFLOWS_TIMEZONE", zone, "an IANA timezone"));
         }

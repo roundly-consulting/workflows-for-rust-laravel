@@ -82,6 +82,10 @@ fn validation_names_the_invalid_key() {
         |config| config.timezone = Some("Mars/Base".to_owned()),
         "WORKFLOWS_TIMEZONE",
     );
+    // PHP takes only the canonical names `DateTimeZone::listIdentifiers()` lists, plus UTC.
+    for zone in ["US/Eastern", "europe/bratislava", "Etc/UTC"] {
+        refused(|config| config.timezone = Some(zone.to_owned()), "WORKFLOWS_TIMEZONE");
+    }
     refused(
         |config| config.engine_lease = "PT1S".parse().expect("duration"),
         "WORKFLOWS_ENGINE_LEASE",
