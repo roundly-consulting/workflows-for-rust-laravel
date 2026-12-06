@@ -15,6 +15,8 @@ categories = ["web-programming", "database"]
 include = ["src/**", "resources/**", "database/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
 
 [features]
+## Standalone builds, tests and docs.rs only: a database driver for `laravel-rust`. The host's own
+## driver feature completes the build.
 sqlite = ["laravel-rust/database-sqlite", "package-toolkit-for-rust-laravel/sqlite", "approvals-for-rust-laravel?/sqlite", "forms-for-rust-laravel?/sqlite", "lifecycle-for-rust-laravel?/sqlite", "notifications-for-rust-laravel?/sqlite", "opening-hours-for-rust-laravel?/sqlite", "teams-for-rust-laravel?/sqlite", "webhooks-for-rust-laravel?/sqlite"]
 postgres = ["laravel-rust/database-postgres", "package-toolkit-for-rust-laravel/postgres", "approvals-for-rust-laravel?/postgres", "forms-for-rust-laravel?/postgres", "lifecycle-for-rust-laravel?/postgres", "notifications-for-rust-laravel?/postgres", "opening-hours-for-rust-laravel?/postgres", "teams-for-rust-laravel?/postgres", "webhooks-for-rust-laravel?/postgres"]
 mysql = ["laravel-rust/database-mysql", "package-toolkit-for-rust-laravel/mysql", "approvals-for-rust-laravel?/mysql", "forms-for-rust-laravel?/mysql", "lifecycle-for-rust-laravel?/mysql", "notifications-for-rust-laravel?/mysql", "opening-hours-for-rust-laravel?/mysql", "teams-for-rust-laravel?/mysql", "webhooks-for-rust-laravel?/mysql"]

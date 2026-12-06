@@ -32,10 +32,21 @@ Requires Rust 1.99, Laravel Rust 0.2 and a MySQL or PostgreSQL database.
 
 ```bash
 cargo add workflows-for-rust-laravel
+cargo add approvals-for-rust-laravel   # the approval step below
 ```
 
-Your app's own Laravel Rust database driver completes the build. The approval step below comes
-with the `approvals` feature (`cargo add workflows-for-rust-laravel -F approvals`).
+The approval step comes with the `approvals` bridge feature, switched on in your `Cargo.toml`;
+your app adds the approvals provider before the workflows one:
+
+```toml
+[dependencies]
+workflows-for-rust-laravel = { version = "0.1", features = ["approvals"] }
+approvals-for-rust-laravel = "0.1"
+```
+
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
+or `database-sqlite`) completes the build.
 
 Delays, timeouts, retries, escalations and schedules wake on the scheduler, so run
 `laravel workflows:wake` every minute.

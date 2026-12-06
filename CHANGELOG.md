@@ -23,7 +23,12 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - Optional bridges as Cargo features: `approvals`, `forms`, `lifecycle`, `notifications`,
   `opening-hours`, `teams` and `webhooks`.
 - English and Slovak translations.
-
+- The crate re-exports `ModelRef`, `RefKey`, `DefaultReference`, `RenderReference`,
+  `async_trait` and `Helpers`, so hosts don't add the toolkit for them.
+- The API outside a running application answers `NoApplication` instead of panicking.
+- `WORKFLOWS_TIMEZONE` takes only `UTC` or a canonical zone name, as in PHP (`US/Eastern`,
+  `Etc/UTC` and a lower-case name are refused), and host keys must be canonical (`"5"`, never
+  `"05"`, `"+5"`, `"-5"` or `" 5"`).
 
 ### Fixed (dual review before the first release)
 
