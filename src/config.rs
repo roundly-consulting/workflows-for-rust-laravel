@@ -47,10 +47,12 @@ pub struct WorkflowsConfig {
     #[env("WORKFLOWS_QUEUE_NAME")]
     pub queue_name: Option<String>,
 
-    /// The default version timezone (`WORKFLOWS_TIMEZONE`, blank = UTC: Laravel Rust has no
-    /// `app.timezone`).
+    /// The default version timezone (`WORKFLOWS_TIMEZONE`, blank = the app's zone).
     #[env("WORKFLOWS_TIMEZONE")]
     pub timezone: Option<String>,
+    /// The application's zone (`APP_TIMEZONE`, the PHP `app.timezone`): Laravel Rust keeps none.
+    #[env("APP_TIMEZONE", default = "UTC")]
+    pub app_timezone: String,
 
     /// How long a claimed step may run (`WORKFLOWS_ENGINE_LEASE`, 60 s – 1 day).
     #[env("WORKFLOWS_ENGINE_LEASE", default = "PT10M")]
@@ -202,15 +204,19 @@ impl WorkflowsConfig {
             .unwrap_or_default()
     }
 
-    /// The default version timezone.
+    /// The default version timezone: `WORKFLOWS_TIMEZONE`, else the app's zone (`APP_TIMEZONE`,
+    /// PHP's `app.timezone`), else UTC when that names no zone.
     #[must_use]
     pub fn default_timezone(&self) -> String {
-        self.timezone
-            .as_deref()
-            .map(str::trim)
-            .filter(|zone| !zone.is_empty())
-            .unwrap_or("UTC")
-            .to_owned()
+        if let Some(zone) = self.timezone.as_deref().map(str::trim).filter(|zone| !zone.is_empty()) {
+            return zone.to_owned();
+        }
+        let app = self.app_timezone.trim();
+        if !app.is_empty() && laravel::time::tz::TimeZone::get(app).is_ok() {
+            app.to_owned()
+        } else {
+            "UTC".to_owned()
+        }
     }
 
     /// The start limit per definition per minute, `None` when off.

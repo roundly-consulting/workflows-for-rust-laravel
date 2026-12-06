@@ -138,6 +138,14 @@ fn validation_names_the_invalid_key() {
 fn reads_the_derived_settings() {
     let mut config = WorkflowsConfig::default();
     assert_eq!(config.default_timezone(), "UTC");
+    // Blank falls back to the app's zone (PHP `app.timezone`), and to UTC when that names none.
+    config.app_timezone = " Europe/Prague ".to_owned();
+    assert_eq!(config.default_timezone(), "Europe/Prague");
+    config.app_timezone = "Mars/Base".to_owned();
+    assert_eq!(config.default_timezone(), "UTC");
+    config.app_timezone = String::new();
+    assert_eq!(config.default_timezone(), "UTC");
+    config.app_timezone = "Europe/Prague".to_owned();
     config.timezone = Some(" Europe/Bratislava ".to_owned());
     assert_eq!(config.default_timezone(), "Europe/Bratislava");
     config.webhooks_prefix = "/hooks/".to_owned();
