@@ -29,6 +29,13 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - `WORKFLOWS_TIMEZONE` takes only `UTC` or a canonical zone name, as in PHP (`US/Eastern`,
   `Etc/UTC` and a lower-case name are refused), and host keys must be canonical (`"5"`, never
   `"05"`, `"+5"`, `"-5"` or `" 5"`).
+- UUID and ULID keys as Cargo features, the PHP twin's four key settings: `uuid-keys` /
+  `ulid-keys` (users, `WORKFLOWS_KEY_TYPE`), `uuid-owner-keys` / `ulid-owner-keys`,
+  `uuid-subject-keys` / `ulid-subject-keys` (blank = the user type) and `uuid-ids` / `ulid-ids`
+  (the package's own ids). The features turn on the same type in the bridged crates that store
+  the same keys, and the boot refuses a variable that doesn't name the build's type. A key of
+  another type is refused with `invalid_configuration`. A keyset walk over lower-case ULIDs stops
+  with an error instead of repeating a page forever.
 
 ### Fixed (dual review before the first release)
 

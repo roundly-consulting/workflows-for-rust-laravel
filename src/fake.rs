@@ -44,7 +44,7 @@ pub struct RecordedOperation {
     /// The webhook delivery's endpoint.
     pub endpoint: Option<String>,
     /// The instance.
-    pub instance: Option<i64>,
+    pub instance: Option<crate::keys::WorkflowId>,
     /// The subject.
     pub subject: Option<ModelRef>,
     /// The synced path.
@@ -1060,7 +1060,7 @@ mod stand_in {
         description: Option<&str>,
     ) -> WorkflowDefinition {
         WorkflowDefinition {
-            id: 0,
+            id: crate::keys::WorkflowId::default(),
             key: key.to_owned(),
             name: name.unwrap_or(key).to_owned(),
             description: description.map(str::to_owned),
@@ -1080,7 +1080,10 @@ mod stand_in {
 
     /// An unsaved copy of a stored definition: nothing changed.
     pub(super) fn of(definition: WorkflowDefinition) -> WorkflowDefinition {
-        WorkflowDefinition { id: 0, ..definition }
+        WorkflowDefinition {
+            id: crate::keys::WorkflowId::default(),
+            ..definition
+        }
     }
 
     pub(super) fn version(graph: Value) -> WorkflowVersion {
@@ -1089,8 +1092,8 @@ mod stand_in {
             .cloned()
             .unwrap_or_else(|| Value::Array(Vec::new()));
         WorkflowVersion {
-            id: 0,
-            definition_id: 0,
+            id: crate::keys::WorkflowId::default(),
+            definition_id: crate::keys::WorkflowId::default(),
             number: 0,
             status: VersionStatus::Draft,
             schema_version: crate::graph::SCHEMA.to_owned(),

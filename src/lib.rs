@@ -23,6 +23,7 @@ mod handles;
 pub mod http;
 mod inputs;
 pub mod jobs;
+pub mod keys;
 mod listeners;
 mod manager;
 mod messages;
@@ -54,6 +55,10 @@ pub use handles::{
     CalendarsAccessor, CatalogueAccessor, DefinitionHandle, DefinitionsAccessor, DryRunTree, InstancesAccessor,
     OwnersAccessor, PendingDryRun, PendingStart, SchemaAccessor, SubjectHandle, SubjectsAccessor, TriggersAccessor,
     VersionsAccessor, Workflows, workflows,
+};
+pub use keys::{
+    OwnerKey, SubjectKey, UserKey, WorkflowId, WorkflowKey, key_type, owner_key_type, primary_key_type,
+    subject_key_type,
 };
 pub use listeners::{EventMappings, MappedEvent, WorkflowEvent};
 pub use manager::WorkflowsManager;

@@ -1,5 +1,6 @@
 //! Firing due escalations (the PHP `FireEscalationAction` + `EscalationActions`).
 
+use crate::keys::WorkflowId;
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -71,7 +72,7 @@ pub async fn escalation_actions() -> EscalationActions {
 }
 
 /// Fires the escalation `id` when it is still due.
-pub(crate) async fn fire(id: i64) -> laravel::Result<()> {
+pub(crate) async fn fire(id: WorkflowId) -> laravel::Result<()> {
     let Some(escalation) = WorkflowEscalation::query()
         .filter(WorkflowEscalation::id.eq(id))
         .first()
@@ -114,7 +115,7 @@ async fn visit_run(escalation: &WorkflowEscalation, statuses: &[StepRunStatus]) 
 }
 
 #[allow(clippy::too_many_lines)]
-async fn fire_locked(instance: i64, escalation: i64) -> laravel::Result<()> {
+async fn fire_locked(instance: WorkflowId, escalation: WorkflowId) -> laravel::Result<()> {
     Box::pin(db::transaction(async |_| {
         let Some(instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(instance))

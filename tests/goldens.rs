@@ -1,6 +1,18 @@
 //! The wire and storage contracts, against the PHP twin's fixtures
 //! (`tests/goldens/contract`, copied byte-identical by `./parity.sh`).
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
+#![cfg_attr(any(feature = "uuid-ids", feature = "ulid-ids"), allow(unused_imports, dead_code))]
+
 mod common;
 
 use laravel::testing::prelude::*;
@@ -162,6 +174,8 @@ fn failure_details_match_the_php_twin() {
     }
 }
 
+// The PHP goldens hold integer ids: the string-id builds check their schema in `string_keys.rs`.
+#[cfg(not(any(feature = "uuid-ids", feature = "ulid-ids")))]
 #[laravel::test(app = common::create)]
 async fn the_schema_matches_the_php_twin(app: Application) -> laravel::Result<()> {
     let _ = &app;
@@ -308,6 +322,8 @@ async fn rows() -> laravel::Result<Value> {
     Ok(Value::Object(tables))
 }
 
+// The PHP goldens hold integer ids: the string-id builds check their schema in `string_keys.rs`.
+#[cfg(not(any(feature = "uuid-ids", feature = "ulid-ids")))]
 #[laravel::test(app = common::create)]
 async fn the_stored_state_and_resources_match_the_php_twin(app: Application) -> laravel::Result<()> {
     if !common::on_sqlite() {

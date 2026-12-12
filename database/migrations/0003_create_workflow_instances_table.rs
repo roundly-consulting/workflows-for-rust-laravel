@@ -5,14 +5,14 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_instances", |table| {
-            table.id();
+            crate::keys::primary(table);
             table.char("ulid").length(26);
             table.unique(["ulid"]).name("winst_ulid_unique");
-            table.big_integer("definition_id").unsigned();
-            table.big_integer("version_id").unsigned().index();
-            table.nullable_morphs("owner");
+            crate::keys::id_column(table, "definition_id");
+            crate::keys::id_column(table, "version_id").index();
+            crate::keys::morph::<crate::keys::OwnerKey>(table, "owner");
             table.string("subject_key").length(100).nullable();
-            table.nullable_morphs("subject");
+            crate::keys::morph::<crate::keys::SubjectKey>(table, "subject");
             table.string("trigger_type").length(16);
             table.string("trigger_key").length(191).nullable();
             table.json("trigger_payload").nullable();
@@ -23,11 +23,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             // Quoted, as the PHP twin writes it: the schema golden compares the DDL default.
             table.integer("steps_count").unsigned().default("0");
             table.tiny_integer("depth").unsigned().default("0");
-            table.big_integer("parent_instance_id").unsigned().nullable().index();
-            table.big_integer("parent_step_run_id").unsigned().nullable().index();
-            table.big_integer("root_instance_id").unsigned().nullable().index();
+            crate::keys::id_column(table, "parent_instance_id").nullable().index();
+            crate::keys::id_column(table, "parent_step_run_id").nullable().index();
+            crate::keys::id_column(table, "root_instance_id").nullable().index();
             table.string("actor_mode").length(16);
-            table.nullable_morphs("starter");
+            crate::keys::morph::<crate::keys::UserKey>(table, "starter");
             table.string("failure_code").length(64).nullable();
             table.text("failure_message").nullable();
             table.string("failed_node_id").length(64).nullable();

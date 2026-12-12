@@ -55,8 +55,24 @@ fn the_setting_types_are_nameable_and_parse() {
     assert_eq!(HandlerAlias::from("flows").to_string(), "flows");
 }
 
+/// The defaults, with the key settings this build stores (a string-key build refuses `bigint`).
+fn defaults() -> WorkflowsConfig {
+    WorkflowsConfig {
+        key_type: workflows_for_rust_laravel::key_type().to_owned(),
+        owner_key_type: Some(workflows_for_rust_laravel::owner_key_type().to_owned()),
+        subject_key_type: Some(workflows_for_rust_laravel::subject_key_type().to_owned()),
+        primary_key_type: workflows_for_rust_laravel::primary_key_type().to_owned(),
+        ..WorkflowsConfig::default()
+    }
+}
+
+/// A key type this build doesn't store for a setting holding `compiled`.
+fn other(compiled: &str) -> String {
+    if compiled == "bigint" { "uuid" } else { "bigint" }.to_owned()
+}
+
 fn refused(change: impl FnOnce(&mut WorkflowsConfig), key: &str) {
-    let mut config = WorkflowsConfig::default();
+    let mut config = defaults();
     assert!(config.validate().is_ok(), "the defaults are valid");
     change(&mut config);
     let error = config.validate().expect_err(key);
@@ -65,9 +81,12 @@ fn refused(change: impl FnOnce(&mut WorkflowsConfig), key: &str) {
 
 #[test]
 fn validation_names_the_invalid_key() {
-    refused(|config| config.key_type = "uuid".to_owned(), "WORKFLOWS_KEY_TYPE");
     refused(
-        |config| config.owner_key_type = Some("ulid".to_owned()),
+        |config| config.key_type = other(workflows_for_rust_laravel::key_type()),
+        "WORKFLOWS_KEY_TYPE",
+    );
+    refused(
+        |config| config.owner_key_type = Some(other(workflows_for_rust_laravel::owner_key_type())),
         "WORKFLOWS_OWNER_KEY_TYPE",
     );
     refused(
@@ -75,7 +94,7 @@ fn validation_names_the_invalid_key() {
         "WORKFLOWS_SUBJECT_KEY_TYPE",
     );
     refused(
-        |config| config.primary_key_type = "uuid".to_owned(),
+        |config| config.primary_key_type = other(workflows_for_rust_laravel::primary_key_type()),
         "WORKFLOWS_PRIMARY_KEY_TYPE",
     );
     refused(
@@ -136,7 +155,7 @@ fn validation_names_the_invalid_key() {
 
 #[test]
 fn reads_the_derived_settings() {
-    let mut config = WorkflowsConfig::default();
+    let mut config = defaults();
     assert_eq!(config.default_timezone(), "UTC");
     // Blank falls back to the app's zone (PHP `app.timezone`), and to UTC when that names none.
     config.app_timezone = " Europe/Prague ".to_owned();

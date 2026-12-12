@@ -60,7 +60,7 @@ impl PendingDryRun {
         workflows: Workflows,
         definition: WorkflowDefinition,
         graph: Value,
-        version: Option<i64>,
+        version: Option<crate::keys::WorkflowId>,
     ) -> Self {
         let mut data = DryRunData::new(definition, graph);
         data.version_id = version;

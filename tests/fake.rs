@@ -1,5 +1,15 @@
 //! The fake and the testing helpers, as the PHP twin's `FakeTest`.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // One test per PHP test, so some run long; scripted step types are async by trait.
 #![allow(
     clippy::too_many_lines,
@@ -271,7 +281,7 @@ async fn returns_unsaved_stand_ins_and_names_keys_in_failures(app: Application) 
         .definitions()
         .create("onboarding", "Onboarding", None, None)
         .await?;
-    assert_eq!(created.id, 0);
+    assert_eq!(created.id, workflows_for_rust_laravel::WorkflowId::default());
     assert_eq!(created.key, "onboarding");
     let created = workflows
         .definitions()
@@ -362,14 +372,14 @@ async fn runs_the_real_action_under_passthrough(app: Application) -> laravel::Re
     fake.passthrough(true);
     let workflows = workflows().await;
     let definition = workflows.definitions().create("flow", "Flow", None, None).await?;
-    assert!(definition.id > 0);
-    assert!(
+    assert_ne!(definition.id, workflows_for_rust_laravel::WorkflowId::default());
+    assert_ne!(
         workflows
             .definition("flow", None)
             .edit(common::simple(), None)
             .await?
-            .id
-            > 0
+            .id,
+        workflows_for_rust_laravel::WorkflowId::default()
     );
     assert_eq!(workflows.definition("flow", None).publish(None).await?.number, 1);
     let instance = workflows.start("flow").dispatch().await?.instance;

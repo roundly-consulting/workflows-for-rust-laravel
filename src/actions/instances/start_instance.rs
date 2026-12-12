@@ -71,18 +71,12 @@ pub(crate) fn assert_key(role: &str, reference: Option<&ModelRef>) -> Result<()>
     let Some(reference) = reference else {
         return Ok(());
     };
-    if crate::subjects::bigint(reference).is_some() {
+    if crate::keys::fits(role, reference) {
         return Ok(());
     }
-    let key = if role == "user" {
-        "workflows.key_type".to_owned()
-    } else {
-        format!("workflows.{role}_key_type")
-    };
-    Err(WorkflowsError::InvalidConfiguration(format!(
-        "The {model} key does not match configuration value [{key}] (bigint). Set [{key}] to the key type of {model}.",
-        model = reference.kind
-    )))
+    Err(WorkflowsError::InvalidConfiguration(
+        crate::subjects::key_type_mismatch(role, &reference.kind),
+    ))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -438,10 +432,10 @@ async fn create(
         definition_id: definition.id,
         version_id: version.id,
         owner_type: owner.map(|owner| owner.kind.clone()),
-        owner_id: owner.and_then(crate::subjects::bigint),
+        owner_id: owner.and_then(crate::keys::owner),
         subject_key: definition.subject_key.clone(),
         subject_type: subject.as_ref().map(|subject| subject.kind.clone()),
-        subject_id: subject.as_ref().and_then(crate::subjects::bigint),
+        subject_id: subject.as_ref().and_then(crate::keys::subject),
         trigger_type: trigger,
         trigger_key: version.trigger_key.clone(),
         trigger_payload: Some(payload),
@@ -454,7 +448,7 @@ async fn create(
         root_instance_id: root,
         actor_mode: version.actor_mode,
         starter_type: data.by.as_ref().map(|user| user.kind.clone()),
-        starter_id: data.by.as_ref().and_then(crate::subjects::bigint),
+        starter_id: data.by.as_ref().and_then(crate::keys::user),
         started_at: Some(crate::time::now()),
         lock_version: 0_i64,
     })

@@ -19,6 +19,7 @@ use serde_json::{Map, Value};
 use crate::calendars::BoxFuture;
 use crate::enums::FieldType;
 use crate::error::{Result, WorkflowsError};
+use crate::keys::{UserKey, WorkflowKey};
 use crate::values::Resolved;
 
 /// A field a subject type exposes to conditions, builders and `set_field`.
@@ -301,7 +302,7 @@ pub(crate) fn valid_type_key(key: &str) -> bool {
 ///     }
 /// }
 /// ```
-pub trait WorkflowSubject: Model<Key = i64> + Serialize + Send + Sync + 'static {
+pub trait WorkflowSubject: Model<Key: WorkflowKey> + Serialize + Send + Sync + 'static {
     /// The subject type.
     fn workflow_type() -> SubjectType;
 
@@ -368,7 +369,10 @@ fn bind(values: Values, column: &str, kind: FieldType, value: &Resolved) -> std:
         // NULL bound with the column's type: PostgreSQL refuses a `text` NULL for a numeric,
         // boolean, date or timestamp column.
         (_, Resolved::Null | Resolved::Json(Value::Null)) => match kind {
-            FieldType::Integer | FieldType::Party => values.set(column, Option::<i64>::None),
+            FieldType::Integer => values.set(column, Option::<i64>::None),
+            // A party column holds a user key: typed, as PostgreSQL refuses a `bigint` NULL for a
+            // `uuid` column.
+            FieldType::Party => values.set(column, Option::<UserKey>::None),
             FieldType::Decimal => values.set(column, Option::<laravel::numeric::Decimal>::None),
             FieldType::Boolean => values.set(column, Option::<bool>::None),
             FieldType::Date => values.set(column, Option::<laravel::time::civil::Date>::None),
@@ -376,9 +380,11 @@ fn bind(values: Values, column: &str, kind: FieldType, value: &Resolved) -> std:
             FieldType::List => values.set(column, Option::<Value>::None),
             FieldType::String | FieldType::Text | FieldType::Enum => values.set(column, Option::<String>::None),
         },
-        (_, Resolved::Model(reference)) => match &reference.id {
-            RefKey::Int(id) => values.set(column, *id),
-            RefKey::String(id) => values.set(column, id.clone()),
+        (_, Resolved::Model(reference)) => match (crate::keys::user(reference), &reference.id) {
+            // A user key bound with its type (a PostgreSQL `uuid` column refuses `text`).
+            (Some(user), _) => values.set(column, user),
+            (None, RefKey::Int(id)) => values.set(column, *id),
+            (None, RefKey::String(id)) => values.set(column, id.clone()),
         },
         (_, Resolved::Date(zoned)) if kind == FieldType::Date => values.set(column, zoned.date()),
         (_, Resolved::Date(zoned)) => values.set(column, zoned.timestamp()),
@@ -421,9 +427,30 @@ pub(crate) fn int_key(text: &str) -> Option<i64> {
     package_toolkit_for_rust_laravel::reference::parse_int_key(text)
 }
 
-/// The bigint key of a reference.
-pub(crate) fn bigint(reference: &ModelRef) -> Option<i64> {
-    reference.int_key()
+/// The PHP `keyTypeMismatch` message: the model `morph`'s key isn't the `role` key type this
+/// build stores, naming the setting that decides it (a blank owner or subject setting falls back
+/// to `workflows.key_type`).
+pub(crate) fn key_type_mismatch(role: &str, morph: &str) -> String {
+    let key = match role {
+        "owner" | "subject" => {
+            let config = crate::config::WorkflowsConfig::current();
+            let setting = if role == "owner" {
+                &config.owner_key_type
+            } else {
+                &config.subject_key_type
+            };
+            if setting.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                format!("workflows.{role}_key_type")
+            } else {
+                "workflows.key_type".to_owned()
+            }
+        }
+        _ => "workflows.key_type".to_owned(),
+    };
+    format!(
+        "The {morph} key does not match configuration value [{key}] ({}). Set [{key}] to the key type of {morph}.",
+        crate::keys::key_type_for(role)
+    )
 }
 
 /// `type:id` (PHP `Owners::scope`), `*` for none.
@@ -445,7 +472,7 @@ pub fn same(a: Option<&ModelRef>, b: Option<&ModelRef>) -> bool {
 /// The host's user model, the one `user`, `field` and `triggered_by` parties resolve to (the
 /// PHP `workflows.models.user`). Name its soft-delete column so a deleted user is never a party,
 /// as PHP's `SoftDeletes` scope skips them.
-pub trait WorkflowUser: Model<Key = i64> + Serialize + Send + Sync + 'static {
+pub trait WorkflowUser: Model<Key = UserKey> + Serialize + Send + Sync + 'static {
     /// The soft-delete column, when the model soft-deletes.
     const DELETED_AT: Option<&'static str> = None;
 }
@@ -522,15 +549,15 @@ pub fn downcast<M: WorkflowSubject>(host: &HostModel) -> Option<&M> {
     host.as_any().downcast_ref::<M>()
 }
 
-type Loader = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<Option<HostModel>>> + Send + Sync>;
-type Exists = Arc<dyn Fn(i64) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
+type Loader = Arc<dyn Fn(RefKey) -> BoxFuture<'static, laravel::Result<Option<HostModel>>> + Send + Sync>;
+type Exists = Arc<dyn Fn(UserKey) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
 /// Resolves a subject's owner when its type declares none: `None` = not mine, `Some(Ok(owner))` =
 /// resolved, `Some(Err(..))` = the lookup failed (it propagates, so the work retries).
 pub type OwnerResolver =
     Arc<dyn Fn(HostModel) -> BoxFuture<'static, Option<laravel::Result<Option<ModelRef>>>> + Send + Sync>;
 
 type Finder = Arc<dyn Fn(String, Value) -> BoxFuture<'static, laravel::Result<Vec<HostModel>>> + Send + Sync>;
-type Pager = Arc<dyn Fn(i64, u64) -> BoxFuture<'static, laravel::Result<Vec<HostModel>>> + Send + Sync>;
+type Pager = Arc<dyn Fn(Option<RefKey>, u64) -> BoxFuture<'static, Result<Vec<HostModel>>> + Send + Sync>;
 
 #[derive(Clone)]
 struct Entry {
@@ -584,7 +611,19 @@ impl Subjects {
             ));
             return;
         }
-        let loader: Loader = Arc::new(|id| Box::pin(async move { Ok(query::<M>().find(id).await?.map(host)) }));
+        let role = if kind.owner_type { "owner" } else { "subject" };
+        if <M::Key as WorkflowKey>::KEY_TYPE != crate::keys::key_type_for(role) {
+            self.error(key_type_mismatch(role, M::META.morph));
+            return;
+        }
+        let loader: Loader = Arc::new(|id| {
+            Box::pin(async move {
+                let Some(id) = <M::Key as WorkflowKey>::from_ref(&id) else {
+                    return Ok(None);
+                };
+                Ok(query::<M>().find(id).await?.map(host))
+            })
+        });
         let finder: Finder = Arc::new(|column, value| {
             Box::pin(async move {
                 let column = laravel::db::col(column);
@@ -606,12 +645,27 @@ impl Subjects {
         let pager: Pager = Arc::new(|after, limit| {
             Box::pin(async move {
                 let key = laravel::db::col(M::META.key.name());
+                let after = match after {
+                    Some(after) => match <M::Key as WorkflowKey>::from_ref(&after) {
+                        Some(after) => Some(after),
+                        None => return Ok(Vec::new()),
+                    },
+                    None => None,
+                };
                 // Trashed subjects are skipped, as PHP's `SoftDeletes` scope does.
-                let mut page = query::<M>().filter(key.clone().gt(after));
+                let mut page = query::<M>();
+                if let Some(after) = after {
+                    page = page.filter(key.clone().gt(after));
+                }
                 if let Some(column) = M::DELETED_AT {
                     page = page.filter(laravel::db::col(column).is_null());
                 }
                 let models = page.order_by(key.asc()).limit(limit).get().await?;
+                crate::keys::advanced(
+                    M::META.table,
+                    after.as_ref(),
+                    models.iter().map(|model| M::META.key.get(model)),
+                )?;
                 Ok(models.into_iter().map(host).collect())
             })
         });
@@ -745,15 +799,13 @@ impl Subjects {
             .collect()
     }
 
-    /// Loads the model `reference` names (`None` when unregistered, not a bigint key or gone).
+    /// Loads the model `reference` names (`None` when unregistered, not a key of the model's type,
+    /// or gone).
     ///
     /// # Errors
     ///
     /// A query failure.
     pub async fn load(&self, reference: &ModelRef) -> Result<Option<HostModel>> {
-        let Some(id) = bigint(reference) else {
-            return Ok(None);
-        };
         let loader = {
             let morphs = self.by_morph.read().unwrap_or_else(PoisonError::into_inner);
             let keys = self.by_key.read().unwrap_or_else(PoisonError::into_inner);
@@ -763,7 +815,7 @@ impl Subjects {
                 .map(|entry| entry.loader.clone())
         };
         match loader {
-            Some(loader) => Ok(loader(id).await?),
+            Some(loader) => Ok(loader(reference.id.clone()).await?),
             None => Ok(None),
         }
     }
@@ -780,7 +832,7 @@ impl Subjects {
         }
         let users = self.users.read().unwrap_or_else(PoisonError::into_inner).clone();
         match users {
-            Some((morph, exists)) if morph == reference.kind => match bigint(reference) {
+            Some((morph, exists)) if morph == reference.kind => match crate::keys::user(reference) {
                 Some(id) => Ok(Some(exists(id).await?)),
                 None => Ok(Some(false)),
             },
@@ -811,7 +863,7 @@ impl Subjects {
     /// # Errors
     ///
     /// A query failure.
-    pub(crate) async fn page(&self, key: &str, after: i64, limit: u64) -> Result<Vec<HostModel>> {
+    pub(crate) async fn page(&self, key: &str, after: Option<RefKey>, limit: u64) -> Result<Vec<HostModel>> {
         let pager = self
             .by_key
             .read()
@@ -819,7 +871,7 @@ impl Subjects {
             .get(key)
             .map(|entry| entry.pager.clone());
         match pager {
-            Some(pager) => Ok(pager(after, limit).await?),
+            Some(pager) => pager(after, limit).await,
             None => Ok(Vec::new()),
         }
     }
@@ -848,7 +900,7 @@ impl Subjects {
             return Ok(None);
         };
         let reference = ModelRef::new(morph, key);
-        match bigint(&reference) {
+        match crate::keys::user(&reference) {
             Some(id) if exists(id).await? => Ok(Some(reference)),
             _ => Ok(None),
         }
@@ -922,6 +974,6 @@ mod key_tests {
         for spelling in ["05", "+5", " 5", "-5", "5a"] {
             assert_eq!(int_key(spelling), None, "{spelling}");
         }
-        assert_eq!(bigint(&ModelRef::new("user", "-5")), None);
+        assert_eq!(crate::keys::user(&ModelRef::new("user", "-5")), None);
     }
 }

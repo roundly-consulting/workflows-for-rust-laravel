@@ -1,6 +1,16 @@
 //! The edge and error paths, as the PHP twin's `Feature/EdgeCasesTest`: wait configs, dry-run
 //! edges, relations, gone runs, gone waits and gone escalations.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![allow(clippy::too_many_lines)]
 
 mod common;
@@ -16,6 +26,7 @@ use workflows_for_rust_laravel::models::{
     StepRun, WorkflowEscalation, WorkflowInstance, WorkflowVersion, WorkflowWait,
 };
 use workflows_for_rust_laravel::workflows;
+use workflows_for_rust_laravel::{WorkflowId, WorkflowKey};
 
 use common::{graph, node, node_with, published};
 
@@ -27,7 +38,15 @@ fn queued() -> Application {
     common::create_with(&[("WORKFLOWS_QUEUE_ENABLED", "on")])
 }
 
-const MISSING: i64 = 987_654_321;
+/// An id no row has, in this build's id type.
+fn missing() -> WorkflowId {
+    let text = match workflows_for_rust_laravel::primary_key_type() {
+        "uuid" => "0193b6a2-6f1e-7c3a-9d2b-4c5e6f708192",
+        "ulid" => "01HZY3M5Q8V2N4K6R9T0W1X2Y3",
+        _ => "987654321",
+    };
+    WorkflowId::from_ref(&workflows_for_rust_laravel::RefKey::from(text)).expect("an id")
+}
 
 fn spy_graph() -> Value {
     graph(
@@ -62,7 +81,7 @@ async fn queued_spy() -> laravel::Result<StepRun> {
         .ok_or_else(|| laravel::Error::msg("no spy run"))
 }
 
-async fn run_of(id: i64) -> laravel::Result<StepRun> {
+async fn run_of(id: WorkflowId) -> laravel::Result<StepRun> {
     StepRun::query()
         .filter(StepRun::id.eq(id))
         .first()
@@ -70,7 +89,7 @@ async fn run_of(id: i64) -> laravel::Result<StepRun> {
         .ok_or_else(|| laravel::Error::msg("gone"))
 }
 
-async fn instance_of(id: i64) -> laravel::Result<WorkflowInstance> {
+async fn instance_of(id: WorkflowId) -> laravel::Result<WorkflowInstance> {
     WorkflowInstance::query()
         .filter(WorkflowInstance::id.eq(id))
         .first()
@@ -283,7 +302,7 @@ async fn ignores_a_run_that_is_gone_not_queued_scheduled_later_or_of_a_cancelled
 ) -> laravel::Result<()> {
     freeze(&app);
     let mut run = queued_spy().await?;
-    RunStepJob { step_run_id: MISSING }.dispatch().await?;
+    RunStepJob { step_run_id: missing() }.dispatch().await?;
     update!(run {
         scheduled_for: Some(workflows_for_rust_laravel::time::now() + laravel::time::ToSpan::hours(1))
     })
@@ -360,7 +379,7 @@ async fn ignores_a_resume_of_a_gone_run_and_cancels_the_wait_of_a_finished_one(
         .await?
         .ok_or_else(|| laravel::Error::msg("no wait"))?;
     ResumeStepJob {
-        step_run_id: MISSING,
+        step_run_id: missing(),
         wait_id: None,
         kind: "event".to_owned(),
     }
@@ -368,7 +387,7 @@ async fn ignores_a_resume_of_a_gone_run_and_cancels_the_wait_of_a_finished_one(
     .await?;
     ResumeStepJob {
         step_run_id: wait.step_run_id,
-        wait_id: Some(MISSING),
+        wait_id: Some(missing()),
         kind: "event".to_owned(),
     }
     .dispatch()
@@ -433,7 +452,7 @@ async fn escalating() -> laravel::Result<(WorkflowInstance, WorkflowEscalation)>
     Ok((instance, escalation))
 }
 
-async fn escalation(id: i64) -> laravel::Result<WorkflowEscalation> {
+async fn escalation(id: WorkflowId) -> laravel::Result<WorkflowEscalation> {
     WorkflowEscalation::query()
         .filter(WorkflowEscalation::id.eq(id))
         .first()
@@ -445,7 +464,11 @@ async fn escalation(id: i64) -> laravel::Result<WorkflowEscalation> {
 async fn cancels_an_escalation_whose_instance_is_gone(app: Application) -> laravel::Result<()> {
     freeze(&app);
     let (instance, fired) = escalating().await?;
-    FireEscalationJob { escalation_id: MISSING }.dispatch().await?;
+    FireEscalationJob {
+        escalation_id: missing(),
+    }
+    .dispatch()
+    .await?;
     let mut cancelled = instance_of(instance.id).await?;
     update!(cancelled {
         status: InstanceStatus::Cancelled

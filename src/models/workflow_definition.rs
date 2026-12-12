@@ -5,10 +5,10 @@ use package_toolkit_for_rust_laravel::reference::ModelRef;
 use crate::enums::DefinitionStatus;
 
 /// A workflow definition (`workflow_definitions`): a key per owner scope.
-#[model(table = "workflow_definitions")]
+#[model(table = "workflow_definitions", hooks)]
 pub struct WorkflowDefinition {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// The definition key (`purchase-approval`).
     pub key: String,
     /// The name.
@@ -18,7 +18,7 @@ pub struct WorkflowDefinition {
     /// The owner's morph name.
     pub owner_type: Option<String>,
     /// The owner's key.
-    pub owner_id: Option<i64>,
+    pub owner_id: Option<crate::keys::OwnerKey>,
     /// `type:id`, or `*` for app-wide definitions.
     pub owner_scope: String,
     /// The subject type it runs on.
@@ -26,7 +26,7 @@ pub struct WorkflowDefinition {
     /// Draft, active or retired.
     pub status: DefinitionStatus,
     /// The published version that starts new instances.
-    pub current_version_id: Option<i64>,
+    pub current_version_id: Option<crate::keys::WorkflowId>,
     /// The inbound webhook id (a lowercase ULID).
     pub webhook_id: Option<String>,
     /// Created.
@@ -35,6 +35,12 @@ pub struct WorkflowDefinition {
     pub updated_at: Option<Timestamp>,
     /// Soft-deleted.
     pub deleted_at: Option<Timestamp>,
+}
+
+impl laravel::model::Hooks for WorkflowDefinition {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
 }
 
 impl WorkflowDefinition {

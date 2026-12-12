@@ -1,5 +1,6 @@
 //! Wait and escalation rows (the PHP `Waits`).
 
+use crate::keys::WorkflowId;
 use laravel::model::create;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
@@ -161,7 +162,7 @@ pub(crate) async fn escalate(
         .find(|candidate| candidate.attempt == 1)
         .cloned()
         .unwrap_or_else(|| run.clone());
-    let ids: Vec<i64> = visit_runs.iter().map(|candidate| candidate.id).collect();
+    let ids: Vec<WorkflowId> = visit_runs.iter().map(|candidate| candidate.id).collect();
     let latest = WorkflowEscalation::query()
         .filter(WorkflowEscalation::step_run_id.is_in(ids))
         .order_by(WorkflowEscalation::id.desc())
@@ -224,7 +225,7 @@ pub(crate) async fn level(
 }
 
 /// The open waits of an attempt.
-pub(crate) async fn pending(run: i64) -> Result<Vec<WorkflowWait>> {
+pub(crate) async fn pending(run: WorkflowId) -> Result<Vec<WorkflowWait>> {
     Ok(WorkflowWait::query()
         .filter(WorkflowWait::step_run_id.eq(run))
         .filter(WorkflowWait::status.is_in([WaitStatus::Pending, WaitStatus::Claimed]))

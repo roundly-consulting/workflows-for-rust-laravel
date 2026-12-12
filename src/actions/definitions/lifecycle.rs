@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use laravel::db;
 use laravel::model::{create, update};
 use package_toolkit_for_rust_laravel::reference::ModelRef;
@@ -25,7 +26,7 @@ pub(crate) fn valid_key(key: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-async fn reload(id: i64) -> Result<WorkflowDefinition> {
+async fn reload(id: WorkflowId) -> Result<WorkflowDefinition> {
     WorkflowDefinition::query()
         .filter(WorkflowDefinition::id.eq(id))
         .filter(WorkflowDefinition::deleted_at.is_null())
@@ -34,7 +35,7 @@ async fn reload(id: i64) -> Result<WorkflowDefinition> {
         .ok_or_else(|| WorkflowsError::InvalidUsage("the definition is gone".to_owned()))
 }
 
-async fn lock(id: i64) -> laravel::Result<WorkflowDefinition> {
+async fn lock(id: WorkflowId) -> laravel::Result<WorkflowDefinition> {
     // A trashed definition can't be saved or published (PHP's `firstOrFail` under `SoftDeletes`).
     WorkflowDefinition::query()
         .filter(WorkflowDefinition::id.eq(id))
@@ -87,7 +88,7 @@ impl CreateDefinition {
                 name: data.name.clone(),
                 description: data.description.clone(),
                 owner_type: data.owner.as_ref().map(|owner| owner.kind.clone()),
-                owner_id: data.owner.as_ref().and_then(crate::subjects::bigint),
+                owner_id: data.owner.as_ref().and_then(crate::keys::owner),
                 owner_scope: scope(data.owner.as_ref()),
                 subject_key: data.subject_type.clone(),
                 status: DefinitionStatus::Draft,
@@ -234,7 +235,7 @@ impl PublishVersion {
                 status: VersionStatus::Published,
                 published_at: Some(now),
                 publisher_type: by.as_ref().map(|user| user.kind.clone()),
-                publisher_id: by.as_ref().and_then(crate::subjects::bigint),
+                publisher_id: by.as_ref().and_then(crate::keys::user),
                 schedule_cursor_at: Some(now),
             })
             .await?;

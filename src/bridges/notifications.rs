@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use notifications_for_rust_laravel::host::Context;
 use notifications_for_rust_laravel::types::TypeRegistry;
-use notifications_for_rust_laravel::{NotificationsError, SendNotification, notifications};
+use notifications_for_rust_laravel::{ContextKey, HostModelKey, NotificationsError, SendNotification, notifications};
 use package_toolkit_for_rust_laravel::async_trait;
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
 
 use crate::config::{NotificationContext, WorkflowsConfig};
@@ -82,16 +83,21 @@ impl NotifyStep {
     }
 }
 
+/// Whether the notifications context columns can hold `owner`'s key (the PHP `storable`): its key
+/// type is notifications' context key type (`uuid-context-keys` / `ulid-context-keys`, which the
+/// owner key features forward), and an integer is positive. Any other owner goes without a context
+/// rather than failing the send.
+fn storable(owner: &ModelRef) -> bool {
+    ContextKey::from_ref(&owner.id).is_some() && owner.id.as_int().is_none_or(|id| id > 0)
+}
+
 /// The inbox context. `custom` with no resolver bound fails the send, as PHP's container does on
 /// a context class it cannot build; it never sends without the context the host asked for.
 async fn notify_context(context: &StepContext) -> Result<Option<Context>, StepError> {
     let owner = context.owner();
     Ok(match WorkflowsConfig::current().notifications_context {
         NotificationContext::Off => None,
-        NotificationContext::Owner => owner
-            .filter(|owner| crate::subjects::bigint(owner).is_some_and(|id| id > 0))
-            .cloned()
-            .map(Context::of),
+        NotificationContext::Owner => owner.filter(|owner| storable(owner)).cloned().map(Context::of),
         NotificationContext::Custom => {
             let Some(resolver) = crate::contracts::notification_context().await else {
                 return Err(StepError::Workflows(

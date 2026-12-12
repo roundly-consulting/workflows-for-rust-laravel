@@ -1,5 +1,6 @@
 //! Moving an instance along its graph (the PHP `Advancer`).
 
+use crate::keys::WorkflowId;
 use laravel::model::{create, update};
 use serde_json::{Map, Value};
 
@@ -15,10 +16,10 @@ use crate::models::{StepRun, WorkflowEscalation, WorkflowInstance, WorkflowWait}
 /// Engine work that runs once the writing transaction commits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum After {
-    RunStep(i64),
+    RunStep(WorkflowId),
     Resume {
-        run: i64,
-        wait: Option<i64>,
+        run: WorkflowId,
+        wait: Option<WorkflowId>,
         kind: SignalKind,
     },
     SignalParent {
@@ -242,7 +243,7 @@ pub(crate) async fn fail(
 }
 
 /// Cancels the open waits (of one attempt, or all with the escalations).
-pub(crate) async fn retire_waits_and_escalations(instance: i64, run: Option<i64>) -> Result<()> {
+pub(crate) async fn retire_waits_and_escalations(instance: WorkflowId, run: Option<WorkflowId>) -> Result<()> {
     let now = Some(crate::time::now());
     let mut waits = WorkflowWait::query()
         .filter(WorkflowWait::instance_id.eq(instance))
@@ -272,7 +273,7 @@ pub(crate) async fn retire_waits_and_escalations(instance: i64, run: Option<i64>
 /// Cancels the open escalations of a node visit.
 pub(crate) async fn retire_escalations(run: &StepRun) -> Result<()> {
     let now = Some(crate::time::now());
-    let runs: Vec<i64> = StepRun::query()
+    let runs: Vec<WorkflowId> = StepRun::query()
         .filter(StepRun::instance_id.eq(run.instance_id))
         .filter(StepRun::node_id.eq(run.node_id.clone()))
         .filter(StepRun::visit.eq(run.visit))

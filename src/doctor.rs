@@ -52,9 +52,9 @@ pub async fn run() -> Result<Vec<DoctorFinding>> {
         "key types",
         format!(
             "subjects {}, owners {}, users {}",
-            config.subject_key_type.as_deref().unwrap_or(&config.key_type),
-            config.owner_key_type.as_deref().unwrap_or(&config.key_type),
-            config.key_type,
+            crate::keys::subject_key_type(),
+            crate::keys::owner_key_type(),
+            crate::keys::key_type(),
         ),
     )];
     findings.push(if config.queue_enabled {
@@ -129,12 +129,7 @@ fn owner_key_type(config: &WorkflowsConfig) -> Option<DoctorFinding> {
             "" => "bigint".to_owned(),
             other => other.to_ascii_lowercase(),
         };
-        let owner = config
-            .owner_key_type
-            .as_deref()
-            .unwrap_or(&config.key_type)
-            .trim()
-            .to_ascii_lowercase();
+        let owner = crate::keys::owner_key_type();
         if team != owner {
             return Some(DoctorFinding::new(
                 DoctorLevel::Fail,

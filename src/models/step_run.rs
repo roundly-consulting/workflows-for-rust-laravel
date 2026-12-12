@@ -7,12 +7,12 @@ use crate::failure::FailureCode;
 use crate::models::WorkflowInstance;
 
 /// One attempt of a node visit (`workflow_step_runs`).
-#[model(table = "workflow_step_runs")]
+#[model(table = "workflow_step_runs", hooks)]
 pub struct StepRun {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// The instance.
-    pub instance_id: i64,
+    pub instance_id: crate::keys::WorkflowId,
     /// The node.
     pub node_id: String,
     /// The node's step type.
@@ -65,6 +65,12 @@ pub struct StepRun {
     /// The instance.
     #[belongs_to]
     pub instance: BelongsTo<WorkflowInstance>,
+}
+
+impl laravel::model::Hooks for StepRun {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
 }
 
 impl StepRun {

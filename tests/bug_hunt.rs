@@ -1,6 +1,16 @@
 //! Wave 6c dual bug hunt: each test pins one confirmed finding (A = opus, B = fable) and fails
 //! on the code before its fix.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![allow(clippy::too_many_lines)]
 
 mod common;
@@ -189,6 +199,8 @@ async fn the_attempt_bound_follows_the_lease(_app: Application) -> laravel::Resu
 
 // A5 / B4 ------------------------------------------------------------------------------------
 
+// The raw insert leaves the ids to the database: integer ids only.
+#[cfg(not(any(feature = "uuid-ids", feature = "ulid-ids")))]
 #[laravel::test(app = common::create)]
 async fn wake_survives_a_backlog_larger_than_the_bind_limit(app: Application) -> laravel::Result<()> {
     freeze(&app);

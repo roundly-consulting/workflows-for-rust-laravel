@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use package_toolkit_for_rust_laravel::reference::ModelRef;
+use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde_json::{Value, json};
 
 use crate::actions::versions::ExportTemplate;
 use crate::data::{ExportedDefinition, ExportedVersion, OwnerExport, RunSummary};
 use crate::engine::definitions;
 use crate::error::Result;
+use crate::keys::WorkflowId;
 use crate::models::{StepRun, WorkflowDefinition, WorkflowInstance, WorkflowVersion};
 use crate::time::Timestamp;
 
@@ -54,9 +55,9 @@ impl ExportOwner {
             .await
             .for_morph(&owner.kind)
             .map_or_else(|| basename(&owner.kind), |kind| kind.key.clone());
-        let id = match crate::subjects::bigint(owner) {
-            Some(id) => Value::from(id),
-            None => Value::from(owner.id.to_string()),
+        let id = match &owner.id {
+            RefKey::Int(id) => Value::from(*id),
+            RefKey::String(id) => crate::subjects::int_key(id).map_or_else(|| Value::from(id.clone()), Value::from),
         };
         Ok(OwnerExport {
             owner: json!({"type": kind, "id": id}),
@@ -106,45 +107,49 @@ async fn exported_definitions(owner: &ModelRef) -> Result<Vec<ExportedDefinition
 
 #[allow(clippy::too_many_lines)]
 async fn runs(owner: &ModelRef) -> Result<Vec<RunSummary>> {
-    let Some(owner_id) = crate::subjects::bigint(owner) else {
+    let Some(owner_id) = crate::keys::owner(owner) else {
         return Ok(Vec::new());
     };
     let mut runs = Vec::new();
-    let mut after = 0;
+    let mut after: Option<WorkflowId> = None;
     loop {
-        let instances = WorkflowInstance::query()
+        let mut page = WorkflowInstance::query()
             .filter(WorkflowInstance::owner_type.eq(owner.kind.clone()))
-            .filter(WorkflowInstance::owner_id.eq(owner_id))
-            .filter(WorkflowInstance::id.gt(after))
-            .order_by(WorkflowInstance::id.asc())
-            .limit(CHUNK)
-            .get()
-            .await?;
+            .filter(WorkflowInstance::owner_id.eq(Some(owner_id)));
+        if let Some(after) = after {
+            page = page.filter(WorkflowInstance::id.gt(after));
+        }
+        let instances = page.order_by(WorkflowInstance::id.asc()).limit(CHUNK).get().await?;
+        crate::keys::advanced(
+            "workflow_instances",
+            after.as_ref(),
+            instances.iter().map(|instance| &instance.id),
+        )?;
         let Some(last) = instances.last() else {
             break;
         };
-        after = last.id;
-        let definition_ids: Vec<i64> = instances.iter().map(|instance| instance.definition_id).collect();
-        let keys: BTreeMap<i64, String> = WorkflowDefinition::query()
+        after = Some(last.id);
+        let definition_ids: Vec<WorkflowId> = instances.iter().map(|instance| instance.definition_id).collect();
+        let keys: BTreeMap<WorkflowId, String> = WorkflowDefinition::query()
             .filter(WorkflowDefinition::id.is_in(definition_ids))
             .get()
             .await?
             .into_iter()
             .map(|definition| (definition.id, definition.key))
             .collect();
-        let version_ids: Vec<i64> = instances.iter().map(|instance| instance.version_id).collect();
-        let numbers: BTreeMap<i64, i64> = WorkflowVersion::query()
+        let version_ids: Vec<WorkflowId> = instances.iter().map(|instance| instance.version_id).collect();
+        let numbers: BTreeMap<WorkflowId, i64> = WorkflowVersion::query()
             .filter(WorkflowVersion::id.is_in(version_ids))
             .get()
             .await?
             .into_iter()
             .map(|version| (version.id, version.number))
             .collect();
-        let parent_ids: Vec<i64> = instances
+        let parent_ids: Vec<WorkflowId> = instances
             .iter()
             .filter_map(|instance| instance.parent_instance_id)
             .collect();
-        let parents: BTreeMap<i64, String> = if parent_ids.is_empty() {
+        let parents: BTreeMap<WorkflowId, String> = if parent_ids.is_empty() {
             BTreeMap::new()
         } else {
             WorkflowInstance::query()
@@ -155,8 +160,8 @@ async fn runs(owner: &ModelRef) -> Result<Vec<RunSummary>> {
                 .map(|parent| (parent.id, parent.ulid))
                 .collect()
         };
-        let ids: Vec<i64> = instances.iter().map(|instance| instance.id).collect();
-        let mut steps: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
+        let ids: Vec<WorkflowId> = instances.iter().map(|instance| instance.id).collect();
+        let mut steps: BTreeMap<WorkflowId, Vec<Value>> = BTreeMap::new();
         for run in StepRun::query()
             .filter(StepRun::instance_id.is_in(ids))
             .order_by(StepRun::id.asc())

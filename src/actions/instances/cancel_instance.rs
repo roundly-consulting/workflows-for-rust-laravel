@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use laravel::db;
 use laravel::model::update;
 
@@ -46,7 +47,7 @@ impl CancelInstance {
     }
 }
 
-async fn cancel_locked(id: i64, reason: Option<String>) -> Result<()> {
+async fn cancel_locked(id: WorkflowId, reason: Option<String>) -> Result<()> {
     let mut after = Vec::new();
     db::transaction(async |_| {
         let Some(mut locked) = WorkflowInstance::query()

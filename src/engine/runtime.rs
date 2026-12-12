@@ -1,5 +1,6 @@
 //! What a running instance resolves against (the PHP `Runtime`).
 
+use crate::keys::WorkflowId;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -80,7 +81,7 @@ pub(crate) async fn system_user() -> Option<ModelRef> {
 }
 
 /// The latest completed output per node.
-pub(crate) async fn outputs(instance_id: i64) -> Result<Outputs> {
+pub(crate) async fn outputs(instance_id: WorkflowId) -> Result<Outputs> {
     let runs = StepRun::query()
         .filter(StepRun::instance_id.eq(instance_id))
         .filter(StepRun::status.eq(StepRunStatus::Completed))

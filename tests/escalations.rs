@@ -1,6 +1,16 @@
 //! Escalations, as the PHP twin's `EscalationsTest`: level timing, cancellation with the step,
 //! retries of a failing action and permanent refusals.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // Fixture builders take `json!` literals by value, as they read best at the call site.
 #![allow(clippy::needless_pass_by_value)]
 

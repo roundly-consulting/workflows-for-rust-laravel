@@ -5,9 +5,9 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_waits", |table| {
-            table.id();
-            table.big_integer("instance_id").unsigned().index();
-            table.big_integer("step_run_id").unsigned().index();
+            crate::keys::primary(table);
+            crate::keys::id_column(table, "instance_id").index();
+            crate::keys::id_column(table, "step_run_id").index();
             table.string("kind").length(16);
             table.date_time("due_at").nullable();
             table.string("event_key").length(191).nullable();

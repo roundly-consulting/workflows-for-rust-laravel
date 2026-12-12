@@ -1,6 +1,16 @@
 //! The teams bridge, as the PHP twin's `Bridges/TeamsTest`: roles and membership through teams,
 //! team-scoped subjects owned by their team, and steps run in the owner's team context.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![cfg(feature = "teams")]
 
 mod common;

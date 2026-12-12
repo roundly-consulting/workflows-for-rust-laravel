@@ -1,5 +1,6 @@
 //! Recording an attempt's result (the PHP `RecordStepResultAction` + `CancelHook`).
 
+use crate::keys::WorkflowId;
 use std::sync::Arc;
 
 use laravel::db;
@@ -19,7 +20,7 @@ use crate::models::{StepRun, WorkflowInstance, WorkflowVersion, WorkflowWait};
 use crate::steps::{StepResult, catalogue};
 
 /// Locks the instance and the attempt (in that order, as every writer does).
-pub(crate) async fn lock(instance: i64, run: i64) -> Result<(Option<WorkflowInstance>, Option<StepRun>)> {
+pub(crate) async fn lock(instance: WorkflowId, run: WorkflowId) -> Result<(Option<WorkflowInstance>, Option<StepRun>)> {
     let instance = WorkflowInstance::query()
         .filter(WorkflowInstance::id.eq(instance))
         .filter(WorkflowInstance::deleted_at.is_null())
@@ -45,8 +46,8 @@ fn merged(existing: Option<&Value>, output: &Map<String, Value>) -> Value {
 
 /// Records the result of the attempt claimed with `token`.
 pub(crate) async fn execute(
-    instance: i64,
-    run: i64,
+    instance: WorkflowId,
+    run: WorkflowId,
     token: String,
     outcome: Outcome,
     signal: Option<Signal>,
@@ -59,7 +60,7 @@ pub(crate) async fn execute(
         };
         if run.status != StepRunStatus::Running || run.claim_token.as_deref() != Some(token.as_str()) {
             tracing::info!(
-                step_run = run.id,
+                step_run = %run.id,
                 status = run.status.as_str(),
                 "workflows: stale step result discarded"
             );
@@ -91,7 +92,7 @@ pub(crate) async fn execute(
 
 /// Fails a running attempt whose lease lapsed (a lost worker). Returns whether it did.
 pub(crate) async fn fail_expired(
-    run: i64,
+    run: WorkflowId,
     failure: StepFailure,
     now: Option<crate::time::Timestamp>,
 ) -> laravel::Result<bool> {
@@ -145,7 +146,7 @@ pub(crate) async fn cancel_hook(instance: &WorkflowInstance, run: &StepRun) {
         // A savepoint: on PostgreSQL a failed statement would otherwise abort the caller's
         // transaction, and the cancel would fail after all.
         if let Err(error) = db::transaction(async |_| step.cancel(&context).await).await {
-            tracing::warn!(step_run = run.id, error = %error, "workflows: a step's cancel hook failed");
+            tracing::warn!(step_run = %run.id, error = %error, "workflows: a step's cancel hook failed");
         }
     }
 }

@@ -5,8 +5,8 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_versions", |table| {
-            table.id();
-            table.big_integer("definition_id").unsigned();
+            crate::keys::primary(table);
+            crate::keys::id_column(table, "definition_id");
             table.integer("number").unsigned();
             table.string("status").length(16);
             table.string("schema_version").length(32);
@@ -19,7 +19,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.char("checksum").length(64);
             table.json("review_flags").nullable();
             table.date_time("published_at").nullable();
-            table.nullable_morphs("publisher");
+            crate::keys::morph::<crate::keys::UserKey>(table, "publisher");
             table.date_time("schedule_cursor_at").nullable();
             table.date_time("created_at").nullable();
             table.date_time("updated_at").nullable();

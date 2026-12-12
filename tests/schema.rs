@@ -1,5 +1,15 @@
 //! The config-schema validator, as the PHP twin's `SchemaValidatorTest` and `ConfigSchemaTest`.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // One test per PHP test, so some run long; scripted step types are async by trait.
 #![allow(
     clippy::too_many_lines,
@@ -296,16 +306,28 @@ async fn reads_the_extension_prefixes_from_a_comma_list(app: Application) {
 #[test]
 fn refuses_an_extension_prefix_that_is_not_x_dash() {
     for prefix in ["opernity-", "x-opernity", "x-", "x-Opernity-", "x--", "x-a--b-", "type"] {
-        let mut config = workflows_for_rust_laravel::WorkflowsConfig::default();
-        config.schema_extension_prefixes = vec![prefix.to_owned()];
+        let config = workflows_for_rust_laravel::WorkflowsConfig {
+            primary_key_type: workflows_for_rust_laravel::primary_key_type().to_owned(),
+            key_type: workflows_for_rust_laravel::key_type().to_owned(),
+            owner_key_type: Some(workflows_for_rust_laravel::owner_key_type().to_owned()),
+            subject_key_type: Some(workflows_for_rust_laravel::subject_key_type().to_owned()),
+            schema_extension_prefixes: vec![prefix.to_owned()],
+            ..workflows_for_rust_laravel::WorkflowsConfig::default()
+        };
         let error = config.validate().expect_err(prefix);
         assert!(
             error.to_string().contains("WORKFLOWS_SCHEMA_EXTENSION_PREFIXES"),
             "{prefix}: {error}"
         );
     }
-    let mut config = workflows_for_rust_laravel::WorkflowsConfig::default();
-    config.schema_extension_prefixes = vec!["x-acme-ui-".to_owned()];
+    let config = workflows_for_rust_laravel::WorkflowsConfig {
+        primary_key_type: workflows_for_rust_laravel::primary_key_type().to_owned(),
+        key_type: workflows_for_rust_laravel::key_type().to_owned(),
+        owner_key_type: Some(workflows_for_rust_laravel::owner_key_type().to_owned()),
+        subject_key_type: Some(workflows_for_rust_laravel::subject_key_type().to_owned()),
+        schema_extension_prefixes: vec!["x-acme-ui-".to_owned()],
+        ..workflows_for_rust_laravel::WorkflowsConfig::default()
+    };
     assert!(config.validate().is_ok());
 }
 

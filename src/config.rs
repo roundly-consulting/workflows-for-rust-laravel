@@ -24,16 +24,24 @@ pub struct WorkflowsConfig {
     #[env("WORKFLOWS_RUN_MIGRATIONS", default = true)]
     pub run_migrations: bool,
 
-    /// User morph keys (`WORKFLOWS_KEY_TYPE`): only `bigint`.
+    /// User morph keys (`WORKFLOWS_KEY_TYPE`): the type this build stores
+    /// ([`key_type`](crate::key_type)); `uuid` and `ulid` need the `uuid-keys` / `ulid-keys`
+    /// feature.
     #[env("WORKFLOWS_KEY_TYPE", default = "bigint")]
     pub key_type: String,
-    /// Owner morph keys (`WORKFLOWS_OWNER_KEY_TYPE`, blank = `key_type`): only `bigint`.
+    /// Owner morph keys (`WORKFLOWS_OWNER_KEY_TYPE`, blank = `key_type`): the type this build stores
+    /// ([`owner_key_type`](crate::owner_key_type)); the `uuid-owner-keys` / `ulid-owner-keys`
+    /// feature, else the user key type.
     #[env("WORKFLOWS_OWNER_KEY_TYPE")]
     pub owner_key_type: Option<String>,
-    /// Subject morph keys (`WORKFLOWS_SUBJECT_KEY_TYPE`, blank = `key_type`): only `bigint`.
+    /// Subject morph keys (`WORKFLOWS_SUBJECT_KEY_TYPE`, blank = `key_type`): the type this build
+    /// stores ([`subject_key_type`](crate::subject_key_type)); the `uuid-subject-keys` /
+    /// `ulid-subject-keys` feature, else the user key type.
     #[env("WORKFLOWS_SUBJECT_KEY_TYPE")]
     pub subject_key_type: Option<String>,
-    /// The package's own ids (`WORKFLOWS_PRIMARY_KEY_TYPE`): only `bigint`.
+    /// The package's own ids (`WORKFLOWS_PRIMARY_KEY_TYPE`): the type this build stores
+    /// ([`primary_key_type`](crate::primary_key_type)); `uuid` and `ulid` need the `uuid-ids` /
+    /// `ulid-ids` feature.
     #[env("WORKFLOWS_PRIMARY_KEY_TYPE", default = "bigint")]
     pub primary_key_type: String,
 
@@ -258,24 +266,50 @@ impl WorkflowsConfig {
         prefixes
     }
 
-    /// Checks every cross-field rule and range the types can't express.
-    pub fn validate(&self) -> Result<(), ConfigError> {
-        for (key, value) in [
-            ("WORKFLOWS_KEY_TYPE", Some(self.key_type.as_str())),
-            ("WORKFLOWS_OWNER_KEY_TYPE", self.owner_key_type.as_deref()),
-            ("WORKFLOWS_SUBJECT_KEY_TYPE", self.subject_key_type.as_deref()),
-            ("WORKFLOWS_PRIMARY_KEY_TYPE", Some(self.primary_key_type.as_str())),
-        ] {
-            if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty())
-                && !value.eq_ignore_ascii_case("bigint")
-            {
+    /// Each key setting must name the type this build stores (a blank owner or subject setting
+    /// falls back to `WORKFLOWS_KEY_TYPE`, as PHP's does), and each bridge compiled in must store the
+    /// host keys it shares with workflows in the same type.
+    fn validate_key_types(&self) -> Result<(), ConfigError> {
+        let user = blank(Some(&self.key_type)).unwrap_or("bigint");
+        compiled_key_type(
+            "WORKFLOWS_KEY_TYPE",
+            user,
+            crate::keys::key_type(),
+            "uuid-keys` or `ulid-keys",
+        )?;
+        compiled_key_type(
+            "WORKFLOWS_OWNER_KEY_TYPE",
+            blank(self.owner_key_type.as_deref()).unwrap_or(user),
+            crate::keys::owner_key_type(),
+            "uuid-owner-keys` or `ulid-owner-keys",
+        )?;
+        compiled_key_type(
+            "WORKFLOWS_SUBJECT_KEY_TYPE",
+            blank(self.subject_key_type.as_deref()).unwrap_or(user),
+            crate::keys::subject_key_type(),
+            "uuid-subject-keys` or `ulid-subject-keys",
+        )?;
+        compiled_key_type(
+            "WORKFLOWS_PRIMARY_KEY_TYPE",
+            blank(Some(&self.primary_key_type)).unwrap_or("bigint"),
+            crate::keys::primary_key_type(),
+            "uuid-ids` or `ulid-ids",
+        )?;
+        for (key, bridge, setting, stored) in crate::bridges::key_types() {
+            if stored != bridge {
                 return Err(ConfigError::invalid(
                     key,
-                    value,
-                    "bigint (uuid and ulid keys are not supported by the Rust twin yet)",
+                    stored,
+                    format!("{bridge}, the type {setting} stores: a bridge holds the same keys"),
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Checks every cross-field rule and range the types can't express.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        self.validate_key_types()?;
         // PHP's strict check: `UTC` or a canonical name `DateTimeZone::listIdentifiers()` lists.
         if let Some(zone) = self.timezone.as_deref().map(str::trim).filter(|zone| !zone.is_empty())
             && !crate::time::is_zone(zone)
@@ -634,4 +668,25 @@ impl fmt::Display for HandlerAlias {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.0.as_deref().unwrap_or("off"))
     }
+}
+
+/// A trimmed, non-blank setting.
+fn blank(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+/// `value` (`bigint`, `uuid` or `ulid`) must be `compiled`, the type this build stores.
+fn compiled_key_type(key: &str, value: &str, compiled: &str, features: &str) -> Result<(), ConfigError> {
+    let given = value.to_ascii_lowercase();
+    if !matches!(given.as_str(), "bigint" | "uuid" | "ulid") {
+        return Err(ConfigError::invalid(key, value, "bigint, uuid or ulid"));
+    }
+    if given != compiled {
+        return Err(ConfigError::invalid(
+            key,
+            value,
+            format!("{compiled}, the type this build stores (enable the `{features}` feature for another)"),
+        ));
+    }
+    Ok(())
 }

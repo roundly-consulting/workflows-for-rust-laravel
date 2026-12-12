@@ -6,14 +6,14 @@ use crate::enums::{WaitKind, WaitStatus};
 use crate::models::{StepRun, WorkflowInstance};
 
 /// What a waiting step waits for (`workflow_waits`).
-#[model(table = "workflow_waits")]
+#[model(table = "workflow_waits", hooks)]
 pub struct WorkflowWait {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// The instance.
-    pub instance_id: i64,
+    pub instance_id: crate::keys::WorkflowId,
     /// The waiting attempt.
-    pub step_run_id: i64,
+    pub step_run_id: crate::keys::WorkflowId,
     /// Timer, event, condition, retry or timeout.
     pub kind: WaitKind,
     /// When it is due.
@@ -50,6 +50,12 @@ pub struct WorkflowWait {
     /// The waiting attempt.
     #[belongs_to]
     pub step_run: BelongsTo<StepRun>,
+}
+
+impl laravel::model::Hooks for WorkflowWait {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
 }
 
 /// Builds pending timers due in an hour.

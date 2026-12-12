@@ -77,7 +77,7 @@ impl Wake {
 /// The owners (`type`, `id`) of due work that are paused (empty without an owner-state binding).
 /// The due ids stay in subqueries, as PHP's `Pauses::pausedInstances`: plucked, they would bind one
 /// parameter per row and fail past the driver's limit.
-async fn paused_owners(now: Timestamp) -> Result<Vec<(String, i64)>> {
+async fn paused_owners(now: Timestamp) -> Result<Vec<(String, crate::keys::OwnerKey)>> {
     let Some(state) = crate::contracts::owner_state().await else {
         return Ok(Vec::new());
     };
@@ -90,7 +90,7 @@ async fn paused_owners(now: Timestamp) -> Result<Vec<(String, i64)>> {
         .select(["instance_id"])
         .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
         .filter(WorkflowEscalation::due_at.le(now));
-    let owners: Vec<(String, i64)> = db::table("workflow_instances")
+    let owners: Vec<(String, crate::keys::OwnerKey)> = db::table("workflow_instances")
         .select(["owner_type", "owner_id"])
         .distinct()
         .filter(WorkflowInstance::id.is_in(waits) | WorkflowInstance::id.is_in(escalations))
@@ -110,10 +110,10 @@ async fn paused_owners(now: Timestamp) -> Result<Vec<(String, i64)>> {
 }
 
 /// The instances of `paused` owners, as a subquery.
-fn paused_instances(paused: &[(String, i64)]) -> db::Builder {
+fn paused_instances(paused: &[(String, crate::keys::OwnerKey)]) -> db::Builder {
     let mut owners = None;
     for (kind, id) in paused {
-        let one = WorkflowInstance::owner_type.eq(kind.clone()) & WorkflowInstance::owner_id.eq(*id);
+        let one = WorkflowInstance::owner_type.eq(kind.clone()) & WorkflowInstance::owner_id.eq(Some(*id));
         owners = Some(match owners {
             None => one,
             Some(any) => any | one,
@@ -126,7 +126,11 @@ fn paused_instances(paused: &[(String, i64)]) -> db::Builder {
     }
 }
 
-async fn claim_waits(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Result<Vec<WorkflowWait>> {
+async fn claim_waits(
+    now: Timestamp,
+    batch: u64,
+    paused: &[(String, crate::keys::OwnerKey)],
+) -> Result<Vec<WorkflowWait>> {
     let mut due = WorkflowWait::query()
         .filter(WorkflowWait::deleted_at.is_null())
         .filter(WorkflowWait::status.eq(WaitStatus::Pending))
@@ -135,7 +139,7 @@ async fn claim_waits(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Re
     if !paused.is_empty() {
         due = due.filter(WorkflowWait::instance_id.is_not_in(paused_instances(paused)));
     }
-    let ids: Vec<i64> = due
+    let ids: Vec<crate::keys::WorkflowId> = due
         .order_by(WorkflowWait::due_at.asc())
         .order_by(WorkflowWait::id.asc())
         .limit(batch)
@@ -163,7 +167,11 @@ async fn claim_waits(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Re
         .await?)
 }
 
-async fn claim_escalations(now: Timestamp, batch: u64, paused: &[(String, i64)]) -> Result<Vec<WorkflowEscalation>> {
+async fn claim_escalations(
+    now: Timestamp,
+    batch: u64,
+    paused: &[(String, crate::keys::OwnerKey)],
+) -> Result<Vec<WorkflowEscalation>> {
     let mut due = WorkflowEscalation::query()
         .filter(WorkflowEscalation::deleted_at.is_null())
         .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending))
@@ -171,7 +179,7 @@ async fn claim_escalations(now: Timestamp, batch: u64, paused: &[(String, i64)])
     if !paused.is_empty() {
         due = due.filter(WorkflowEscalation::instance_id.is_not_in(paused_instances(paused)));
     }
-    let ids: Vec<i64> = due
+    let ids: Vec<crate::keys::WorkflowId> = due
         .order_by(WorkflowEscalation::due_at.asc())
         .order_by(WorkflowEscalation::id.asc())
         .limit(batch)

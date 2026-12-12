@@ -1,6 +1,16 @@
 //! Field values: the PHP `FieldReader` normalisation per field type, PHP truthiness, date
 //! parsing and path resolution against a scope.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // The test harness wants async test bodies, also where nothing is awaited.
 #![allow(clippy::unused_async)]
 

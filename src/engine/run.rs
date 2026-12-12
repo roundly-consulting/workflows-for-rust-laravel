@@ -1,5 +1,6 @@
 //! Claiming and running attempts (the PHP `RunStepAction` + `ResumeStepAction`).
 
+use crate::keys::WorkflowId;
 use laravel::db;
 use laravel::model::update;
 
@@ -19,7 +20,7 @@ struct Claimed {
     signal: Option<Signal>,
 }
 
-async fn load(run: i64) -> laravel::Result<Option<(WorkflowInstance, StepRun)>> {
+async fn load(run: WorkflowId) -> laravel::Result<Option<(WorkflowInstance, StepRun)>> {
     // Trashed rows are gone, as PHP's `SoftDeletes` scope reads them: a host-trashed instance stops.
     let Some(run) = StepRun::query()
         .filter(StepRun::id.eq(run))
@@ -42,7 +43,7 @@ fn lease_until(now: crate::time::Timestamp) -> crate::time::Timestamp {
 }
 
 /// Claims and runs a queued attempt.
-pub(crate) async fn run_step(run: i64) -> laravel::Result<()> {
+pub(crate) async fn run_step(run: WorkflowId) -> laravel::Result<()> {
     let Some((instance, run)) = load(run).await? else {
         return Ok(());
     };
@@ -54,7 +55,7 @@ pub(crate) async fn run_step(run: i64) -> laravel::Result<()> {
         .await
 }
 
-async fn run_claimed(instance: i64, run: i64) -> laravel::Result<()> {
+async fn run_claimed(instance: WorkflowId, run: WorkflowId) -> laravel::Result<()> {
     let Some(claim) = claim_run(instance, run).await? else {
         return Ok(());
     };
@@ -78,7 +79,7 @@ async fn run_claimed(instance: i64, run: i64) -> laravel::Result<()> {
     Box::pin(record::execute(instance.id, run.id, token, outcome, signal)).await
 }
 
-async fn claim_run(instance: i64, run: i64) -> laravel::Result<Option<Claimed>> {
+async fn claim_run(instance: WorkflowId, run: WorkflowId) -> laravel::Result<Option<Claimed>> {
     db::transaction(async |_| {
         let Some(mut instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(instance))
@@ -134,7 +135,7 @@ async fn claim_run(instance: i64, run: i64) -> laravel::Result<Option<Claimed>> 
 }
 
 /// Resumes a waiting attempt (`wait`: the wait that fired; `None` with a probe).
-pub(crate) async fn resume_step(run: i64, wait: Option<i64>, kind: SignalKind) -> laravel::Result<()> {
+pub(crate) async fn resume_step(run: WorkflowId, wait: Option<WorkflowId>, kind: SignalKind) -> laravel::Result<()> {
     let Some((instance, run)) = load(run).await? else {
         return Ok(());
     };
@@ -149,7 +150,12 @@ pub(crate) async fn resume_step(run: i64, wait: Option<i64>, kind: SignalKind) -
         .await
 }
 
-async fn resume_claimed(instance: i64, run: i64, wait: Option<i64>, kind: SignalKind) -> laravel::Result<()> {
+async fn resume_claimed(
+    instance: WorkflowId,
+    run: WorkflowId,
+    wait: Option<WorkflowId>,
+    kind: SignalKind,
+) -> laravel::Result<()> {
     let Some(claim) = claim_resume(instance, run, wait, kind).await? else {
         return Ok(());
     };
@@ -176,9 +182,9 @@ async fn resume_claimed(instance: i64, run: i64, wait: Option<i64>, kind: Signal
 
 #[allow(clippy::too_many_lines)]
 async fn claim_resume(
-    instance: i64,
-    run: i64,
-    wait: Option<i64>,
+    instance: WorkflowId,
+    run: WorkflowId,
+    wait: Option<WorkflowId>,
     kind: SignalKind,
 ) -> laravel::Result<Option<Claimed>> {
     db::transaction(async |_| {

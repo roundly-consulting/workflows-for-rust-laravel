@@ -1,5 +1,16 @@
 //! The step catalogue, as the PHP twin's `Feature/CatalogueTest`.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
+
 mod common;
 
 use std::sync::Arc;

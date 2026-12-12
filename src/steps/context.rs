@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -341,7 +342,7 @@ pub(crate) async fn recall(step_key: &str, name: &str) -> Result<Value> {
 pub(crate) async fn once<F, Fut>(
     step_key: &str,
     name: &str,
-    instance_id: i64,
+    instance_id: WorkflowId,
     effect: F,
 ) -> std::result::Result<Value, StepError>
 where

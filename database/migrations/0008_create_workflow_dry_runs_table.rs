@@ -5,14 +5,14 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_dry_runs", |table| {
-            table.id();
-            table.big_integer("definition_id").unsigned().index();
-            table.big_integer("version_id").unsigned().nullable().index();
-            table.nullable_morphs("owner");
-            table.nullable_morphs("subject");
+            crate::keys::primary(table);
+            crate::keys::id_column(table, "definition_id").index();
+            crate::keys::id_column(table, "version_id").nullable().index();
+            crate::keys::morph::<crate::keys::OwnerKey>(table, "owner");
+            crate::keys::morph::<crate::keys::SubjectKey>(table, "subject");
             table.json("input").nullable();
             table.json("result");
-            table.nullable_morphs("requester");
+            crate::keys::morph::<crate::keys::UserKey>(table, "requester");
             table.date_time("created_at").nullable();
             table.date_time("updated_at").nullable();
             table.date_time("deleted_at").nullable();

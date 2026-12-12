@@ -1,6 +1,7 @@
 //! Where engine work runs: queued jobs, or inline after the commit (PHP `EngineQueue` +
 //! `SyncRunner`).
 
+use crate::keys::WorkflowId;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,13 +16,13 @@ use crate::jobs::{FireEscalationJob, ResumeStepJob, RunStepJob};
 /// A unit of engine work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Work {
-    RunStep(i64),
+    RunStep(WorkflowId),
     Resume {
-        run: i64,
-        wait: Option<i64>,
+        run: WorkflowId,
+        wait: Option<WorkflowId>,
         kind: SignalKind,
     },
-    Escalate(i64),
+    Escalate(WorkflowId),
 }
 
 // PHP SyncRunner::MAX_ITEMS: one drain never runs more than this.
@@ -36,7 +37,7 @@ tokio::task_local! {
 }
 
 /// Queues a step attempt (and stamps `dispatched_at`).
-pub(crate) async fn run_step(run: i64) -> laravel::Result<()> {
+pub(crate) async fn run_step(run: WorkflowId) -> laravel::Result<()> {
     table("workflow_step_runs")
         .filter(col("id").eq(run))
         .update(Values::new().set("dispatched_at", crate::time::now()))
@@ -45,12 +46,12 @@ pub(crate) async fn run_step(run: i64) -> laravel::Result<()> {
 }
 
 /// Queues a resume.
-pub(crate) async fn resume(run: i64, wait: Option<i64>, kind: SignalKind) -> laravel::Result<()> {
+pub(crate) async fn resume(run: WorkflowId, wait: Option<WorkflowId>, kind: SignalKind) -> laravel::Result<()> {
     push(Work::Resume { run, wait, kind }).await
 }
 
 /// Queues an escalation.
-pub(crate) async fn escalate(escalation: i64) -> laravel::Result<()> {
+pub(crate) async fn escalate(escalation: WorkflowId) -> laravel::Result<()> {
     push(Work::Escalate(escalation)).await
 }
 

@@ -1,6 +1,17 @@
 //! The host-facing surface: commands, the webhook route, resources, the fake, the doctor and
 //! maintenance.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
+
 mod common;
 
 use std::sync::Arc;
@@ -282,7 +293,7 @@ async fn the_fake_records_operations_and_passes_models_through(app: Application)
         .definitions()
         .create("flow", "Flow", Some("document".into()), None)
         .await?;
-    assert_eq!(stand_in.id, 0);
+    assert_eq!(stand_in.id, workflows_for_rust_laravel::WorkflowId::default());
     workflows.definition("flow", None).edit(common::simple(), None).await?;
     workflows.definition("flow", None).publish(None).await?;
     assert_eq!(workflows.definition("flow", None).versions().await?.len(), 1);

@@ -30,7 +30,7 @@ impl EvaluateSchedules {
     ///
     /// A query failure.
     pub async fn execute(&self, now: Timestamp) -> Result<i64> {
-        let scheduled: Vec<i64> = WorkflowVersion::query()
+        let scheduled: Vec<crate::keys::WorkflowId> = WorkflowVersion::query()
             .filter(WorkflowVersion::status.eq(VersionStatus::Published))
             .filter(WorkflowVersion::trigger_type.eq(TriggerType::Schedule))
             .pluck(WorkflowVersion::id)
@@ -53,7 +53,7 @@ impl EvaluateSchedules {
     }
 }
 
-async fn evaluate(id: i64, now: Timestamp) -> Result<i64> {
+async fn evaluate(id: crate::keys::WorkflowId, now: Timestamp) -> Result<i64> {
     db::transaction(async |_| {
         let locked = WorkflowDefinition::query()
             .filter(WorkflowDefinition::id.eq(id))
@@ -184,13 +184,13 @@ async fn matching(
         None => (None, None),
     };
     let mut matches = Vec::new();
-    let mut after = i64::MIN;
+    let mut after = None;
     'walk: loop {
-        let page = registry.page(key, after, 500).await?;
+        let page = registry.page(key, after.clone(), 500).await?;
         let Some(last) = page.last() else {
             break;
         };
-        after = crate::subjects::bigint(&last.reference()).unwrap_or(i64::MAX);
+        after = Some(last.reference().id);
         for subject in page {
             if owner.is_some() && !registry.matches(owner, Some(&subject)).await? {
                 continue;
@@ -210,9 +210,6 @@ async fn matching(
             if i64::try_from(matches.len()).unwrap_or(i64::MAX) >= limit {
                 break 'walk;
             }
-        }
-        if after == i64::MAX {
-            break;
         }
     }
     Ok(matches)

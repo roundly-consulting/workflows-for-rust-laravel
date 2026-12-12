@@ -44,6 +44,14 @@ workflows-for-rust-laravel = { version = "0.1", features = ["approvals"] }
 approvals-for-rust-laravel = "0.1"
 ```
 
+Users, owners and subjects keyed by UUID or ULID take the `uuid-keys` / `ulid-keys` feature
+(`WORKFLOWS_KEY_TYPE`; `*-owner-keys` and `*-subject-keys` set those two apart); the package's own
+ids as UUID or ULID take `uuid-ids` / `ulid-ids` (`WORKFLOWS_PRIMARY_KEY_TYPE`):
+
+```toml
+workflows-for-rust-laravel = { version = "0.1", features = ["uuid-keys", "uuid-ids"] }
+```
+
 The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
 docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
 or `database-sqlite`) completes the build.

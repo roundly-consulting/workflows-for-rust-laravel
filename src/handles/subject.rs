@@ -133,11 +133,14 @@ impl SubjectHandle {
 
     fn query(&self) -> laravel::db::Builder<WorkflowInstance> {
         let reference = self.subject.reference();
-        let id = crate::subjects::bigint(&reference).unwrap_or(-1);
-        WorkflowInstance::query()
-            .filter(WorkflowInstance::subject_type.eq(reference.kind))
-            .filter(WorkflowInstance::subject_id.eq(id))
-            .filter(WorkflowInstance::deleted_at.is_null())
+        let query = WorkflowInstance::query()
+            .filter(WorkflowInstance::subject_type.eq(reference.kind.clone()))
+            .filter(WorkflowInstance::deleted_at.is_null());
+        match crate::keys::subject(&reference) {
+            Some(id) => query.filter(WorkflowInstance::subject_id.eq(Some(id))),
+            // A key the subject column can't hold names no instance.
+            None => query.filter(WorkflowInstance::id.is_in(Vec::<crate::keys::WorkflowId>::new())),
+        }
     }
 
     /// The subject's instances, newest first, a cursor page of `per_page`.

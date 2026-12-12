@@ -1,6 +1,16 @@
 //! The notifications bridge, as the PHP twin's `Bridges/NotificationsTest`: the `notify` step
 //! and escalation action, recipient resolution, refusals and validation.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![cfg(feature = "notifications")]
 
 mod common;

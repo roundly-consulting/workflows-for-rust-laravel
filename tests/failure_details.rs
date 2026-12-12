@@ -1,6 +1,16 @@
 //! Failure details, as the PHP twin's `Feature/FailureDetailsTest`: kept on the attempt, the
 //! instance, the read API and the events; capped, redacted, repaired and refused when not JSON.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // Fixture builders take `json!` literals by value, as they read best at the call site.
 #![allow(clippy::needless_pass_by_value)]
 #![allow(clippy::too_many_lines)]

@@ -1,5 +1,15 @@
 //! Templates and version diffs, as the PHP twin's `Feature/TemplatesTest` and `Feature/DiffTest`.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![allow(clippy::too_many_lines)]
 
 mod common;

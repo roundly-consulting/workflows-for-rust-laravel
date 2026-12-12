@@ -1,6 +1,16 @@
 //! The opening-hours bridge, as the PHP twin's `Bridges/OpeningHoursAndFormsTest` (calendar
 //! half): `opening_hours:<name>` calendars at publish and run time, and their business time.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 #![cfg(feature = "opening-hours")]
 
 mod common;

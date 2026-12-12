@@ -1,6 +1,16 @@
 //! What a host step sees: the `StepContext` accessors, party resolution (users, party fields,
 //! the starter, roles through the host's resolver) and the engine data helpers.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // Fixture builders take `json!` literals by value, as they read best at the call site.
 #![allow(clippy::needless_pass_by_value)]
 // The test harness wants async test bodies, also where nothing is awaited.
@@ -324,7 +334,11 @@ async fn reads_party_and_signal_payloads(app: Application) -> laravel::Result<()
     })))
     .expect("signal");
     assert_eq!(signal.kind, SignalKind::Event);
-    assert_eq!(signal.wait_id, Some(7));
+    // `"7"` names a wait only where the ids are integers.
+    assert_eq!(
+        signal.wait_id.map(|id| id.to_string()),
+        (workflows_for_rust_laravel::primary_key_type() == "bigint").then(|| "7".to_owned())
+    );
     assert_eq!(Signal::from_value(Some(&json!({"kind": "nope"}))), None);
     assert_eq!(Signal::from_value(None), None);
     assert_eq!(Signal::new(SignalKind::Timer).key, None);

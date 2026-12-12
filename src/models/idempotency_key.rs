@@ -4,24 +4,30 @@ use serde_json::Value;
 
 /// A ledger row (`workflow_idempotency_keys`): a start key (`start`) or a step effect
 /// (`effect`), keyed by a SHA-256 digest.
-#[model(table = "workflow_idempotency_keys")]
+#[model(table = "workflow_idempotency_keys", hooks)]
 pub struct WorkflowIdempotencyKey {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// `start` or `effect`.
     pub scope: String,
     /// The digest.
     pub key: String,
     /// The definition (start keys).
-    pub definition_id: Option<i64>,
+    pub definition_id: Option<crate::keys::WorkflowId>,
     /// The instance.
-    pub instance_id: Option<i64>,
+    pub instance_id: Option<crate::keys::WorkflowId>,
     /// The recorded result.
     pub result: Option<Value>,
     /// When it lapses (start keys).
     pub expires_at: Option<Timestamp>,
     /// Created.
     pub created_at: Option<Timestamp>,
+}
+
+impl laravel::model::Hooks for WorkflowIdempotencyKey {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
 }
 
 /// Builds effect rows.

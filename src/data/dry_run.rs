@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use std::collections::BTreeMap;
 
 use package_toolkit_for_rust_laravel::reference::ModelRef;
@@ -16,7 +17,7 @@ pub struct DryRunData {
     /// The graph to walk (a draft or a version's).
     pub graph: Value,
     /// The version the graph belongs to.
-    pub version_id: Option<i64>,
+    pub version_id: Option<WorkflowId>,
     /// A real subject.
     pub subject: Option<HostModel>,
     /// Sample field values for an unsaved subject.
@@ -71,7 +72,7 @@ impl DryRunData {
 
     /// As the version `id`.
     #[must_use]
-    pub const fn version(mut self, id: i64) -> Self {
+    pub const fn version(mut self, id: WorkflowId) -> Self {
         self.version_id = Some(id);
         self
     }

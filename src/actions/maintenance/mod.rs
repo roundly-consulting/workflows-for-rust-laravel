@@ -29,13 +29,14 @@ impl Prune {
         let config = WorkflowsConfig::current();
         let cutoff = config.prune_instances_after.before(now);
         let mut instances = 0;
+        let mut previous: Vec<crate::keys::WorkflowId> = Vec::new();
         loop {
             // A subquery, as PHP: a plucked list binds one parameter per row.
             let live_parents = db::table("workflow_instances")
                 .select(["parent_instance_id"])
                 .filter(WorkflowInstance::parent_instance_id.is_not_null())
                 .filter(WorkflowInstance::status.is_in([InstanceStatus::Running, InstanceStatus::Waiting]));
-            let batch: Vec<i64> = WorkflowInstance::query()
+            let batch: Vec<crate::keys::WorkflowId> = WorkflowInstance::query()
                 .filter(WorkflowInstance::status.is_in([
                     InstanceStatus::Completed,
                     InstanceStatus::Cancelled,
@@ -47,6 +48,11 @@ impl Prune {
                 .limit(500)
                 .pluck(WorkflowInstance::id)
                 .await?;
+            // A batch that reads the same keys again deleted nothing (a lower-case ULID never
+            // matches its upper-case bind): it would repeat forever.
+            if !batch.is_empty() && batch == previous {
+                crate::keys::advanced("workflow_instances", batch.last(), batch.last())?;
+            }
             for id in &batch {
                 instances += i64::try_from(
                     WorkflowInstance::query()
@@ -59,6 +65,7 @@ impl Prune {
             if batch.len() < 500 {
                 break;
             }
+            previous = batch;
         }
         let idempotency_keys = WorkflowIdempotencyKey::query()
             .filter(WorkflowIdempotencyKey::expires_at.is_not_null())

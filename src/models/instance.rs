@@ -8,26 +8,26 @@ use crate::failure::FailureCode;
 use crate::models::{WorkflowDefinition, WorkflowVersion};
 
 /// A run of a version (`workflow_instances`).
-#[model(table = "workflow_instances")]
+#[model(table = "workflow_instances", hooks)]
 pub struct WorkflowInstance {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// The public id (ULID).
     pub ulid: String,
     /// The definition.
-    pub definition_id: i64,
+    pub definition_id: crate::keys::WorkflowId,
     /// The version it runs.
-    pub version_id: i64,
+    pub version_id: crate::keys::WorkflowId,
     /// The owner's morph name.
     pub owner_type: Option<String>,
     /// The owner's key.
-    pub owner_id: Option<i64>,
+    pub owner_id: Option<crate::keys::OwnerKey>,
     /// The subject type key.
     pub subject_key: Option<String>,
     /// The subject's morph name.
     pub subject_type: Option<String>,
     /// The subject's key.
-    pub subject_id: Option<i64>,
+    pub subject_id: Option<crate::keys::SubjectKey>,
     /// How it started.
     pub trigger_type: TriggerType,
     /// The event key, webhook id or schedule it started from.
@@ -47,17 +47,17 @@ pub struct WorkflowInstance {
     #[default]
     pub depth: i64,
     /// The instance that started it.
-    pub parent_instance_id: Option<i64>,
+    pub parent_instance_id: Option<crate::keys::WorkflowId>,
     /// The step that started it.
-    pub parent_step_run_id: Option<i64>,
+    pub parent_step_run_id: Option<crate::keys::WorkflowId>,
     /// The root of its tree.
-    pub root_instance_id: Option<i64>,
+    pub root_instance_id: Option<crate::keys::WorkflowId>,
     /// System or on behalf of the starter.
     pub actor_mode: ActorMode,
     /// Who started it (morph name).
     pub starter_type: Option<String>,
     /// Who started it (key).
-    pub starter_id: Option<i64>,
+    pub starter_id: Option<crate::keys::UserKey>,
     /// Why it failed (`code` or `code:detail`).
     pub failure_code: Option<String>,
     /// The failure message.
@@ -86,6 +86,12 @@ pub struct WorkflowInstance {
     /// The version.
     #[belongs_to]
     pub version: BelongsTo<WorkflowVersion>,
+}
+
+impl laravel::model::Hooks for WorkflowInstance {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
 }
 
 impl WorkflowInstance {
@@ -156,7 +162,10 @@ impl WorkflowInstance {
     }
 }
 
-pub(crate) fn reference(kind: Option<&String>, id: Option<i64>) -> Option<ModelRef> {
+pub(crate) fn reference<K: Into<package_toolkit_for_rust_laravel::reference::RefKey>>(
+    kind: Option<&String>,
+    id: Option<K>,
+) -> Option<ModelRef> {
     match (kind, id) {
         (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), id)),
         _ => None,

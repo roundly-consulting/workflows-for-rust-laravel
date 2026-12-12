@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use laravel::db;
 use laravel::model::update;
 
@@ -53,7 +54,7 @@ impl RetryInstance {
     }
 }
 
-async fn retry(id: i64) -> Result<()> {
+async fn retry(id: WorkflowId) -> Result<()> {
     let run = db::transaction(async |_| {
         let Some(mut locked) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(id))

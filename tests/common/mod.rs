@@ -171,6 +171,11 @@ pub fn configure_with(provider: WorkflowsServiceProvider) -> ApplicationBuilder 
             ),
             ("APP_TIMEZONE", "UTC".to_owned()),
             ("WORKFLOWS_QUEUE_ENABLED", "off".to_owned()),
+            // The id type this build stores (the `uuid-ids` / `ulid-ids` runs).
+            (
+                "WORKFLOWS_PRIMARY_KEY_TYPE",
+                workflows_for_rust_laravel::primary_key_type().to_owned(),
+            ),
         ])
         .with_migrations(fixture_migrations())
         .refresh_database()

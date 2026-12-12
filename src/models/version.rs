@@ -16,9 +16,9 @@ pub const MUTABLE_WHEN_PUBLISHED: &[&str] = &["status", "schedule_cursor_at", "u
 #[model(table = "workflow_versions", hooks)]
 pub struct WorkflowVersion {
     /// The key.
-    pub id: i64,
+    pub id: crate::keys::WorkflowId,
     /// The definition.
-    pub definition_id: i64,
+    pub definition_id: crate::keys::WorkflowId,
     /// 1, 2, …
     pub number: i64,
     /// Draft, published or superseded.
@@ -46,7 +46,7 @@ pub struct WorkflowVersion {
     /// Who published it (morph name).
     pub publisher_type: Option<String>,
     /// Who published it (key).
-    pub publisher_id: Option<i64>,
+    pub publisher_id: Option<crate::keys::UserKey>,
     /// The last schedule slot evaluated.
     pub schedule_cursor_at: Option<Timestamp>,
     /// Created.
@@ -64,6 +64,10 @@ pub struct WorkflowVersion {
 // `Hooks` declares its methods async.
 #[allow(clippy::unused_async_trait_impl)]
 impl laravel::model::Hooks for WorkflowVersion {
+    async fn creating(draft: &mut laravel::model::Draft<Self>) -> laravel::Result<()> {
+        crate::keys::mint(draft, Self::id).await
+    }
+
     async fn updating(&mut self, changes: &laravel::model::Changes<Self>) -> laravel::Result<()> {
         if changes.old(WorkflowVersion::published_at).is_none() {
             return Ok(());

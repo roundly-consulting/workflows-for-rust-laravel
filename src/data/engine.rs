@@ -1,3 +1,4 @@
+use crate::keys::WorkflowId;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
 
@@ -128,7 +129,7 @@ pub struct Signal {
     /// The outcome a timeout resumes with.
     pub outcome: Option<String>,
     /// The wait that fired.
-    pub wait_id: Option<i64>,
+    pub wait_id: Option<WorkflowId>,
 }
 
 impl Signal {
@@ -169,9 +170,7 @@ impl Signal {
             key: stored.get("key").and_then(Value::as_str).map(str::to_owned),
             payload: crate::php::map(stored.get("payload")),
             outcome: stored.get("outcome").and_then(Value::as_str).map(str::to_owned),
-            wait_id: stored
-                .get("wait_id")
-                .and_then(|id| id.as_i64().or_else(|| id.as_str().and_then(|id| id.parse().ok()))),
+            wait_id: stored.get("wait_id").and_then(crate::keys::id_value),
         })
     }
 }

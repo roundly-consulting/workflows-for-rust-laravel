@@ -116,7 +116,7 @@ async fn definitions(
 ) -> Result<Vec<WorkflowDefinition>> {
     let mut scopes = vec!["*".to_owned(), scope(owner)];
     scopes.dedup();
-    let versions: Vec<i64> = WorkflowVersion::query()
+    let versions: Vec<crate::keys::WorkflowId> = WorkflowVersion::query()
         .filter(WorkflowVersion::status.eq(VersionStatus::Published))
         .filter(WorkflowVersion::trigger_type.eq(TriggerType::Event))
         .filter(WorkflowVersion::trigger_key.eq(event.to_owned()))

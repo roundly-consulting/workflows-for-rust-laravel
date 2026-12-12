@@ -280,7 +280,7 @@ impl InstancesAccessor {
             return Ok(Some(instance));
         }
         // Never hand the database a value its key column can't hold (PostgreSQL refuses it).
-        let Some(key) = crate::subjects::int_key(id) else {
+        let Some(key) = crate::keys::id_text(id) else {
             return Ok(None);
         };
         Ok(WorkflowInstance::query()
@@ -329,13 +329,16 @@ impl InstancesAccessor {
             if owner.is_some() {
                 definitions = definitions.filter(WorkflowDefinition::owner_scope.eq(crate::subjects::scope(owner)));
             }
-            let ids: Vec<i64> = definitions.pluck(WorkflowDefinition::id).await?;
+            let ids: Vec<crate::keys::WorkflowId> = definitions.pluck(WorkflowDefinition::id).await?;
             query = query.filter(WorkflowInstance::definition_id.is_in(ids));
         }
         if let Some(owner) = owner {
-            query = query
-                .filter(WorkflowInstance::owner_type.eq(owner.kind.clone()))
-                .filter(WorkflowInstance::owner_id.eq(crate::subjects::bigint(owner).unwrap_or(-1)));
+            query = query.filter(WorkflowInstance::owner_type.eq(owner.kind.clone()));
+            query = match crate::keys::owner(owner) {
+                Some(id) => query.filter(WorkflowInstance::owner_id.eq(Some(id))),
+                // A key the owner column can't hold names no instance.
+                None => query.filter(WorkflowInstance::id.is_in(Vec::<crate::keys::WorkflowId>::new())),
+            };
         }
         Ok(query
             .order_by(WorkflowInstance::id.desc())

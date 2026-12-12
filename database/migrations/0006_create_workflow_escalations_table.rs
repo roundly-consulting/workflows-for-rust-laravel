@@ -5,9 +5,9 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_escalations", |table| {
-            table.id();
-            table.big_integer("instance_id").unsigned().index();
-            table.big_integer("step_run_id").unsigned().index();
+            crate::keys::primary(table);
+            crate::keys::id_column(table, "instance_id").index();
+            crate::keys::id_column(table, "step_run_id").index();
             table.small_integer("level").unsigned();
             table.date_time("due_at");
             table.json("actions");

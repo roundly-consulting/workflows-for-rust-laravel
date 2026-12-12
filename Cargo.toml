@@ -27,6 +27,64 @@ notifications = ["dep:notifications-for-rust-laravel"]
 opening-hours = ["dep:opening-hours-for-rust-laravel"]
 teams = ["dep:teams-for-rust-laravel"]
 webhooks = ["dep:webhooks-for-rust-laravel"]
+## Users (starters, publishers, dry-run requesters) keyed by UUID (`WORKFLOWS_KEY_TYPE=uuid`)
+## instead of an integer. Owners and subjects follow unless their own feature is on. Forwarded to
+## the bridges whose host keys are users (approvals, lifecycle actors, teams members, forms
+## senders, notification recipients) and, through that fallback, owners and subjects.
+uuid-keys = [
+    "approvals-for-rust-laravel?/uuid-keys",
+    "forms-for-rust-laravel?/uuid-keys",
+    "lifecycle-for-rust-laravel?/uuid-actor-keys",
+    "lifecycle-for-rust-laravel?/uuid-keys",
+    "notifications-for-rust-laravel?/uuid-keys",
+    "notifications-for-rust-laravel?/uuid-subject-keys",
+    "notifications-for-rust-laravel?/uuid-context-keys",
+    "opening-hours-for-rust-laravel?/uuid-keys",
+    "teams-for-rust-laravel?/uuid-keys",
+    "webhooks-for-rust-laravel?/uuid-keys",
+]
+## Users keyed by ULID (`WORKFLOWS_KEY_TYPE=ulid`).
+ulid-keys = [
+    "approvals-for-rust-laravel?/ulid-keys",
+    "forms-for-rust-laravel?/ulid-keys",
+    "lifecycle-for-rust-laravel?/ulid-actor-keys",
+    "lifecycle-for-rust-laravel?/ulid-keys",
+    "notifications-for-rust-laravel?/ulid-keys",
+    "notifications-for-rust-laravel?/ulid-subject-keys",
+    "notifications-for-rust-laravel?/ulid-context-keys",
+    "opening-hours-for-rust-laravel?/ulid-keys",
+    "teams-for-rust-laravel?/ulid-keys",
+    "webhooks-for-rust-laravel?/ulid-keys",
+]
+## Owners keyed by UUID (`WORKFLOWS_OWNER_KEY_TYPE=uuid`) whatever the user key type: the
+## notification context, calendar owners and webhook endpoint owners take the same type.
+uuid-owner-keys = [
+    "notifications-for-rust-laravel?/uuid-context-keys",
+    "opening-hours-for-rust-laravel?/uuid-keys",
+    "webhooks-for-rust-laravel?/uuid-keys",
+]
+## Owners keyed by ULID (`WORKFLOWS_OWNER_KEY_TYPE=ulid`).
+ulid-owner-keys = [
+    "notifications-for-rust-laravel?/ulid-context-keys",
+    "opening-hours-for-rust-laravel?/ulid-keys",
+    "webhooks-for-rust-laravel?/ulid-keys",
+]
+## Subjects keyed by UUID (`WORKFLOWS_SUBJECT_KEY_TYPE=uuid`) whatever the user key type:
+## lifecycle subjects and notification subjects take the same type.
+uuid-subject-keys = [
+    "lifecycle-for-rust-laravel?/uuid-keys",
+    "notifications-for-rust-laravel?/uuid-subject-keys",
+]
+## Subjects keyed by ULID (`WORKFLOWS_SUBJECT_KEY_TYPE=ulid`).
+ulid-subject-keys = [
+    "lifecycle-for-rust-laravel?/ulid-keys",
+    "notifications-for-rust-laravel?/ulid-subject-keys",
+]
+## The package's own ids (and every column pointing at them) as version 7 UUIDs
+## (`WORKFLOWS_PRIMARY_KEY_TYPE=uuid`) instead of auto-incrementing integers.
+uuid-ids = []
+## The package's own ids as ULIDs (`WORKFLOWS_PRIMARY_KEY_TYPE=ulid`).
+ulid-ids = []
 
 [package.metadata.docs.rs]
 features = ["sqlite"]

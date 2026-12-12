@@ -5,8 +5,8 @@ use laravel::db::AnyTransaction;
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_step_runs", |table| {
-            table.id();
-            table.big_integer("instance_id").unsigned();
+            crate::keys::primary(table);
+            crate::keys::id_column(table, "instance_id");
             table.string("node_id").length(64);
             table.string("node_type").length(64);
             table.integer("visit").unsigned();

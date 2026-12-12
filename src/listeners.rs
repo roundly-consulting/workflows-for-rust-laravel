@@ -201,7 +201,7 @@ pub(crate) async fn emit_self_described<E: WorkflowEvent>(event: Event<E>) -> la
 }
 
 async fn condition_waits_exist(subject: &ModelRef) -> laravel::Result<bool> {
-    let Some(id) = crate::subjects::bigint(subject) else {
+    let Some(id) = crate::keys::subject(subject) else {
         return Ok(false);
     };
     let instances = laravel::db::table("workflow_instances")

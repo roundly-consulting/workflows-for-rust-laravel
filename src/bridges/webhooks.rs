@@ -8,7 +8,7 @@ use package_toolkit_for_rust_laravel::async_trait;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
 use webhooks_for_rust_laravel::handlers::{InboundWebhook, handlers};
-use webhooks_for_rust_laravel::{WebhooksConfig, WebhooksError, webhooks};
+use webhooks_for_rust_laravel::{WebhooksConfig, WebhooksError, parse_webhook_id, webhooks};
 
 use crate::config::WorkflowsConfig;
 use crate::contracts::DeliversWebhooks;
@@ -32,8 +32,8 @@ impl DeliversWebhooks for WebhooksDeliverer {
         payload: Map<String, Value>,
         idempotency_key: &str,
     ) -> laravel::Result<Value> {
-        // Endpoint keys are bigint: anything else can't name one.
-        let Some(id) = crate::subjects::int_key(endpoint).filter(|_| endpoint.len() <= 19) else {
+        // Only a key of webhooks' own id type (`WEBHOOKS_PRIMARY_KEY_TYPE`) can name an endpoint.
+        let Some(id) = parse_webhook_id(endpoint) else {
             return Err(WebhooksError::EndpointNotFound.into());
         };
         let api = webhooks().await?;

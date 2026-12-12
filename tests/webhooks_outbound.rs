@@ -1,6 +1,16 @@
 //! The `webhook` step through webhooks-for-rust-laravel and endpoint-wired publishing, as the PHP
 //! twin's `Webhooks/OutboundTest` and `Webhooks/PublishTest`.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
 // Fixture builders take `json!` literals by value, as they read best at the call site.
 #![allow(clippy::needless_pass_by_value)]
 // The test harness wants async test bodies, also where nothing is awaited.

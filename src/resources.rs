@@ -6,7 +6,7 @@
 //! host swaps to add a name or an avatar (the PHP `workflows.resources.*` config).
 
 use enums_for_rust_laravel::Helpers;
-use package_toolkit_for_rust_laravel::reference::{ModelRef, render_one};
+use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey, render_one};
 use serde_json::{Map, Value, json};
 
 use crate::data::{CatalogueEntry, DryRunResult, InstanceDetail, OverlayReport, ValidationReport, VersionDiff};
@@ -41,7 +41,7 @@ async fn reference(role: &str, reference: Option<ModelRef>) -> Result<Value> {
     })
 }
 
-fn reference_of(kind: Option<&String>, id: Option<i64>) -> Option<ModelRef> {
+fn reference_of<K: Into<RefKey>>(kind: Option<&String>, id: Option<K>) -> Option<ModelRef> {
     Some(ModelRef::new(kind?.clone(), id?))
 }
 

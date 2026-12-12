@@ -1,6 +1,17 @@
 //! The doctor's remaining checks: the queue and the route switched on, the wake heartbeat, and
 //! published versions that name a step type or calendar that is gone.
 
+// The fixtures key users, companies and documents by integers: the string-key builds run
+// `string_keys.rs` instead.
+#![cfg(not(any(
+    feature = "uuid-keys",
+    feature = "ulid-keys",
+    feature = "uuid-owner-keys",
+    feature = "ulid-owner-keys",
+    feature = "uuid-subject-keys",
+    feature = "ulid-subject-keys"
+)))]
+
 mod common;
 
 use laravel::testing::prelude::*;

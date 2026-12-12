@@ -1,5 +1,6 @@
 //! The engine's queued jobs.
 
+use crate::keys::WorkflowId;
 use laravel::queue::{Queueable, job};
 
 use crate::engine::StepFailure;
@@ -10,7 +11,7 @@ use crate::failure::FailureCode;
 #[derive(Debug, Clone, Queueable)]
 pub struct RunStepJob {
     /// The step run.
-    pub step_run_id: i64,
+    pub step_run_id: WorkflowId,
 }
 
 /// The queue's own limit on one attempt: above the longest lease the config allows (a day), so the
@@ -57,9 +58,9 @@ impl RunStepJob {
 #[derive(Debug, Clone, Queueable)]
 pub struct ResumeStepJob {
     /// The step run.
-    pub step_run_id: i64,
+    pub step_run_id: WorkflowId,
     /// The wait that fired (`None`: a probe).
-    pub wait_id: Option<i64>,
+    pub wait_id: Option<WorkflowId>,
     /// The signal kind.
     pub kind: String,
 }
@@ -76,7 +77,7 @@ impl ResumeStepJob {
 #[derive(Debug, Clone, Queueable)]
 pub struct FireEscalationJob {
     /// The escalation.
-    pub escalation_id: i64,
+    pub escalation_id: WorkflowId,
 }
 
 #[job(name = "workflows.fire_escalation", tries = 1, timeout = QUEUE_TIMEOUT_SECONDS.seconds())]

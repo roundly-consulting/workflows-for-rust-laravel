@@ -50,6 +50,92 @@ pub fn installed() -> Vec<&'static str> {
     installed
 }
 
+/// The host keys each compiled-in bridge shares with workflows: the workflows setting, the type
+/// the bridge stores, the bridge's setting and the type workflows stores. The two types must be
+/// equal: the features forward them, and a mismatch left is one no build can hold (approvals keeps
+/// approvers and approvables in one type, which a subject type other than the user type splits).
+#[must_use]
+#[allow(clippy::vec_init_then_push)] // one push per bridge, each behind its feature
+pub(crate) fn key_types() -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
+    #[allow(unused_mut)] // no bridge compiled in
+    let mut pairs: Vec<(&'static str, &'static str, &'static str, &'static str)> = Vec::new();
+    #[cfg(feature = "approvals")]
+    {
+        let approvals = approvals_for_rust_laravel::host_key_type();
+        pairs.push((
+            "WORKFLOWS_KEY_TYPE",
+            approvals,
+            "APPROVALS_KEY_TYPE (approvers)",
+            crate::keys::key_type(),
+        ));
+        pairs.push((
+            "WORKFLOWS_SUBJECT_KEY_TYPE",
+            approvals,
+            "APPROVALS_KEY_TYPE (approvables)",
+            crate::keys::subject_key_type(),
+        ));
+    }
+    #[cfg(feature = "forms")]
+    pairs.push((
+        "WORKFLOWS_KEY_TYPE",
+        forms_for_rust_laravel::host_key_type(),
+        "FORMS_KEY_TYPE (senders)",
+        crate::keys::key_type(),
+    ));
+    #[cfg(feature = "lifecycle")]
+    {
+        pairs.push((
+            "WORKFLOWS_SUBJECT_KEY_TYPE",
+            lifecycle_for_rust_laravel::subject_key_type(),
+            "LIFECYCLE_KEY_TYPE",
+            crate::keys::subject_key_type(),
+        ));
+        pairs.push((
+            "WORKFLOWS_KEY_TYPE",
+            lifecycle_for_rust_laravel::actor_key_type(),
+            "LIFECYCLE_ACTOR_KEY_TYPE",
+            crate::keys::key_type(),
+        ));
+    }
+    #[cfg(feature = "notifications")]
+    {
+        pairs.push((
+            "WORKFLOWS_KEY_TYPE",
+            notifications_for_rust_laravel::host_key_type(),
+            "NOTIFICATIONS_KEY_TYPE (recipients)",
+            crate::keys::key_type(),
+        ));
+        pairs.push((
+            "WORKFLOWS_SUBJECT_KEY_TYPE",
+            notifications_for_rust_laravel::subject_key_type(),
+            "NOTIFICATIONS_SUBJECT_KEY_TYPE",
+            crate::keys::subject_key_type(),
+        ));
+    }
+    #[cfg(feature = "opening-hours")]
+    pairs.push((
+        "WORKFLOWS_OWNER_KEY_TYPE",
+        opening_hours_for_rust_laravel::host_key_type(),
+        "OPENING_HOURS_KEY_TYPE (calendar owners)",
+        crate::keys::owner_key_type(),
+    ));
+    #[cfg(feature = "teams")]
+    pairs.push((
+        "WORKFLOWS_KEY_TYPE",
+        teams_for_rust_laravel::host_key_type(),
+        "TEAMS_KEY_TYPE (members)",
+        crate::keys::key_type(),
+    ));
+    #[cfg(feature = "webhooks")]
+    pairs.push((
+        "WORKFLOWS_OWNER_KEY_TYPE",
+        webhooks_for_rust_laravel::owner_key_type(),
+        "WEBHOOKS_KEY_TYPE (endpoint owners)",
+        crate::keys::owner_key_type(),
+    ));
+    pairs
+}
+
 /// Whether the bridge `name` is compiled in.
 #[must_use]
 pub fn available(name: &str) -> bool {
