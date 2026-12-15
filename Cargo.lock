@@ -2819,6 +2819,7 @@ version = "0.1.0"
 dependencies = [
  "enums-for-rust-laravel",
  "laravel-rust",
+ "laravel-rust-database",
  "package-toolkit-for-rust-laravel",
  "regex",
  "serde",
