@@ -50,8 +50,10 @@ impl CancelInstance {
 async fn cancel_locked(id: WorkflowId, reason: Option<String>) -> Result<()> {
     let mut after = Vec::new();
     db::transaction(async |_| {
+        // A trashed instance is gone (PHP's soft-delete scope): nothing to cancel.
         let Some(mut locked) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(id))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?
@@ -115,6 +117,7 @@ fn cancel<'a>(
         let children = WorkflowInstance::query()
             .filter(WorkflowInstance::parent_instance_id.eq(instance.id))
             .filter(WorkflowInstance::status.is_in([InstanceStatus::Running, InstanceStatus::Waiting]))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .order_by(WorkflowInstance::id.asc())
             .lock_for_update()
             .get()

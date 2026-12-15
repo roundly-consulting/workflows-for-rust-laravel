@@ -1428,9 +1428,11 @@ impl StepType for StartWorkflowStep {
             .and_then(Value::as_str)
             .map(str::to_owned);
         let child = match ulid {
+            // A trashed child is gone (PHP's soft-delete scope): the parent fails over it.
             Some(ulid) => {
                 WorkflowInstance::query()
                     .filter(WorkflowInstance::ulid.eq(ulid))
+                    .filter(WorkflowInstance::deleted_at.is_null())
                     .first()
                     .await?
             }
