@@ -218,17 +218,18 @@ async fn condition_waits_exist(subject: &ModelRef) -> laravel::Result<bool> {
 }
 
 /// Whether a write to `columns` may move a condition on the subject (PHP
-/// `ConditionWaits::affectedBy`).
-async fn affected_by(morph: &str, columns: &[&str]) -> bool {
+/// `ConditionWaits::affectedBy`). A field the model doesn't serialize is read by the host's
+/// `workflow_field` (PHP follows a relation's foreign key there): any write may move it.
+async fn affected_by(morph: &str, columns: &[&str], attributes: &Map<String, Value>) -> bool {
     let Some(kind) = subjects().await.for_morph(morph) else {
         return true;
     };
     if kind.has_dynamic_fields() {
         return true;
     }
-    kind.fields
-        .iter()
-        .any(|field| field.is_relation_path() || columns.contains(&field.attribute()))
+    kind.fields.iter().any(|field| {
+        field.is_relation_path() || columns.contains(&field.attribute()) || !attributes.contains_key(field.attribute())
+    })
 }
 
 /// A subject was written: re-check its condition waits; a soft delete counts as a delete. The
@@ -253,7 +254,7 @@ async fn updated<M: WorkflowSubject + Clone>(event: Event<Updated<M>>) -> larave
 
 /// Re-checks the condition waits of `subject` after a write to `columns`.
 async fn recheck(subject: HostModel, columns: &[&str]) -> laravel::Result<()> {
-    if !affected_by(&subject.reference().kind, columns).await {
+    if !affected_by(&subject.reference().kind, columns, &subject.attributes()).await {
         return Ok(());
     }
     if condition_waits_exist(&subject.reference()).await? {
