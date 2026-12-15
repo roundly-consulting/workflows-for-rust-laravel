@@ -60,3 +60,4 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - A trashed instance no longer escalates: firing an escalation skips trashed instances, escalations and step runs, as PHP's soft-delete scope hides them.
 - A waiting `start_workflow` step fails over a trashed child instead of waiting for it forever, and cancelling refuses a trashed instance and skips trashed children, as PHP.
 - `set_field` on a `date` field stores the calendar day in the version timezone instead of the UTC day (east of UTC it moved back a day).
+- An escalation whose first step run is gone fails with the `step_missing` message instead of the version-missing one.

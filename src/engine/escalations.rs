@@ -237,7 +237,7 @@ async fn fire_locked(instance: WorkflowId, escalation: WorkflowId) -> laravel::R
         let Some(first) = first else {
             return Err(laravel::Error::from(StepError::failed(
                 FailureCode::StepMissing.as_str(),
-                FailureCode::VersionMissing.message(&[]),
+                FailureCode::StepMissing.message(&[]),
             )));
         };
         let calendar = waits::for_graph(&graph);
