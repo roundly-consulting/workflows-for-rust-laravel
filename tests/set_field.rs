@@ -241,3 +241,39 @@ async fn clears_every_typed_column_with_null(app: Application) -> laravel::Resul
     }
     Ok(())
 }
+
+// Chat review #3: a date field keeps the calendar date of the workflow's timezone; only a
+// datetime goes through UTC.
+#[laravel::test(app = app)]
+async fn a_date_keeps_the_workflow_timezones_calendar_date(app: Application) -> laravel::Result<()> {
+    // 00:30 on 5 November in Bratislava.
+    app.travel_to("2026-11-04T23:30:00Z".parse::<Timestamp>().expect("instant"));
+    let flow = graph(
+        vec![
+            node("start", "trigger", json!({"trigger": "manual"})),
+            node(
+                "set",
+                "set_field",
+                json!({"field": "subject.due_on", "value": {"ref": "now"}}),
+            ),
+            node("done", "end", json!([])),
+        ],
+        &[("start", "set", None), ("set", "done", None)],
+        json!({"timezone": "Europe/Bratislava"}),
+    );
+    published("local", flow, None, Some("gadget")).await?;
+    let gadget = create!(Gadget {}).await?;
+    workflows()
+        .await
+        .definition("local", None)
+        .start(Some(host(gadget.clone())))
+        .dispatch()
+        .await?;
+    let fresh = Gadget::query()
+        .filter(Gadget::id.eq(gadget.id))
+        .first()
+        .await?
+        .expect("gadget");
+    assert_eq!(fresh.due_on.map(|date| date.to_string()).as_deref(), Some("2026-11-05"));
+    Ok(())
+}

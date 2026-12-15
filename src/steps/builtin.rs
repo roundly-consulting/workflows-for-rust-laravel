@@ -977,7 +977,10 @@ impl StepType for LoopStep {
 fn normalize_for_write(value: Resolved, field: &FieldDefinition) -> Result<Resolved, ()> {
     let json = match value {
         Resolved::Null | Resolved::Json(Value::Null) => return Ok(Resolved::Null),
-        Resolved::Date(zoned) if matches!(field.kind, FieldType::Date | FieldType::Datetime) => {
+        // A date keeps the calendar day of its own zone (the version timezone): converting it to
+        // UTC first would move it to the previous day east of UTC.
+        Resolved::Date(zoned) if field.kind == FieldType::Date => return Ok(Resolved::Date(zoned)),
+        Resolved::Date(zoned) if field.kind == FieldType::Datetime => {
             return Ok(Resolved::Date(
                 zoned.timestamp().to_zoned_datetime(laravel::time::tz::TimeZone::UTC),
             ));
