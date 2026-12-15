@@ -75,13 +75,16 @@ pub async fn escalation_actions() -> EscalationActions {
 pub(crate) async fn fire(id: WorkflowId) -> laravel::Result<()> {
     let Some(escalation) = WorkflowEscalation::query()
         .filter(WorkflowEscalation::id.eq(id))
+        .filter(WorkflowEscalation::deleted_at.is_null())
         .first()
         .await?
     else {
         return Ok(());
     };
+    // A trashed instance is gone to the engine, as PHP's `SoftDeletes` scope hides it.
     let Some(instance) = WorkflowInstance::query()
         .filter(WorkflowInstance::id.eq(escalation.instance_id))
+        .filter(WorkflowInstance::deleted_at.is_null())
         .first()
         .await?
     else {
@@ -98,6 +101,7 @@ pub(crate) async fn fire(id: WorkflowId) -> laravel::Result<()> {
 async fn visit_run(escalation: &WorkflowEscalation, statuses: &[StepRunStatus]) -> laravel::Result<Option<StepRun>> {
     let Some(first) = StepRun::query()
         .filter(StepRun::id.eq(escalation.step_run_id))
+        .filter(StepRun::deleted_at.is_null())
         .first()
         .await?
     else {
@@ -108,6 +112,7 @@ async fn visit_run(escalation: &WorkflowEscalation, statuses: &[StepRunStatus]) 
         .filter(StepRun::node_id.eq(first.node_id.clone()))
         .filter(StepRun::visit.eq(first.visit))
         .filter(StepRun::status.is_in(statuses.to_vec()))
+        .filter(StepRun::deleted_at.is_null())
         .order_by(StepRun::attempt.desc())
         .lock_for_update()
         .first()
@@ -119,6 +124,7 @@ async fn fire_locked(instance: WorkflowId, escalation: WorkflowId) -> laravel::R
     Box::pin(db::transaction(async |_| {
         let Some(instance) = WorkflowInstance::query()
             .filter(WorkflowInstance::id.eq(instance))
+            .filter(WorkflowInstance::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?
@@ -127,6 +133,7 @@ async fn fire_locked(instance: WorkflowId, escalation: WorkflowId) -> laravel::R
         };
         let Some(mut escalation) = WorkflowEscalation::query()
             .filter(WorkflowEscalation::id.eq(escalation))
+            .filter(WorkflowEscalation::deleted_at.is_null())
             .lock_for_update()
             .first()
             .await?
@@ -224,6 +231,7 @@ async fn fire_locked(instance: WorkflowId, escalation: WorkflowId) -> laravel::R
         .await?;
         let first = StepRun::query()
             .filter(StepRun::id.eq(escalation.step_run_id))
+            .filter(StepRun::deleted_at.is_null())
             .first()
             .await?;
         let Some(first) = first else {

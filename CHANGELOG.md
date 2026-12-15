@@ -54,3 +54,7 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - Canonical JSON, URL and e-mail rules, paths, `contains` and zone names match PHP; the webhook route
   never leaks a database error; the doctor gains the cache, schema, condition-wait, owner-key-type
   and webhook-route checks; `WorkflowInstance::path()`; `map_exceptions` on the provider.
+
+### Fixed
+
+- A trashed instance no longer escalates: firing an escalation skips trashed instances, escalations and step runs, as PHP's soft-delete scope hides them.

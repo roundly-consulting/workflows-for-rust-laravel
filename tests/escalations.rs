@@ -272,3 +272,27 @@ async fn fails_an_escalation_at_once_on_a_permanent_refusal(app: Application) ->
     assert_eq!(status(&instance).await?, InstanceStatus::Waiting);
     Ok(())
 }
+
+// Chat review #2: a trashed instance is gone to the engine, as PHP's soft-delete scope hides it.
+#[laravel::test(app = common::create)]
+async fn a_trashed_instance_never_escalates(app: Application) -> laravel::Result<()> {
+    at(&app, "2026-11-06T10:00:00Z");
+    chaser().await?;
+    published("flow", escalating(json!([chase(json!("P1D"))])), None, None).await?;
+    let mut instance = start().await?;
+    let trashed = instance.clone();
+    update!(instance {
+        deleted_at: Some(workflows_for_rust_laravel::time::now())
+    })
+    .await?;
+    at(&app, "2026-11-07T10:05:00Z");
+    workflows().await.wake(None).await?;
+    assert_eq!(children(&trashed).await?, 0);
+    assert!(
+        escalations()
+            .await?
+            .iter()
+            .all(|escalation| escalation.status != EscalationStatus::Fired)
+    );
+    Ok(())
+}
