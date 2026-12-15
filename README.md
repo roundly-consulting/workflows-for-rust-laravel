@@ -45,8 +45,9 @@ approvals-for-rust-laravel = "0.1"
 ```
 
 Users, owners and subjects keyed by UUID or ULID take the `uuid-keys` / `ulid-keys` feature
-(`WORKFLOWS_KEY_TYPE`; `*-owner-keys` and `*-subject-keys` set those two apart); the package's own
-ids as UUID or ULID take `uuid-ids` / `ulid-ids` (`WORKFLOWS_PRIMARY_KEY_TYPE`):
+(`WORKFLOWS_KEY_TYPE`; `*-owner-keys` and `*-subject-keys` set those two apart, and name them for the
+opening-hours, webhooks, notifications and lifecycle bridges); the package's own ids as UUID or ULID
+take `uuid-ids` / `ulid-ids` (`WORKFLOWS_PRIMARY_KEY_TYPE`):
 
 ```toml
 workflows-for-rust-laravel = { version = "0.1", features = ["uuid-keys", "uuid-ids"] }

@@ -63,3 +63,4 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - An escalation whose first step run is gone fails with the `step_missing` message instead of the version-missing one.
 - A condition wait on a field the host reads through `workflow_field` (not a serialized attribute, e.g. a party from `approver_id`) is re-checked on any write to the subject, as PHP follows a relation's foreign key.
 - README usage: registers the approvals provider the approval step needs and reads the approver from `approver_id` (`.path("approver_id")`); `tests/readme.rs` now runs that exact subject type.
+- `uuid-keys` / `ulid-keys` no longer forward the owner and subject key features to the opening-hours, webhooks, lifecycle and notifications bridges, so `uuid-keys` with `ulid-owner-keys` (or `-subject-keys`) builds; with one of those bridges on, name the `*-owner-keys` / `*-subject-keys` feature too (a `compile_error!` says which).

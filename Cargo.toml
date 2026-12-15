@@ -30,31 +30,23 @@ webhooks = ["dep:webhooks-for-rust-laravel"]
 ## Users (starters, publishers, dry-run requesters) keyed by UUID (`WORKFLOWS_KEY_TYPE=uuid`)
 ## instead of an integer. Owners and subjects follow unless their own feature is on. Forwarded to
 ## the bridges whose host keys are users (approvals, lifecycle actors, teams members, forms
-## senders, notification recipients) and, through that fallback, owners and subjects.
+## senders, notification recipients). The owner and subject sides of a bridge come from
+## `*-owner-keys` / `*-subject-keys` only, so owners and subjects can be keyed apart: with a
+## bridge on, name them explicitly (a `compile_error!` says which).
 uuid-keys = [
     "approvals-for-rust-laravel?/uuid-keys",
     "forms-for-rust-laravel?/uuid-keys",
     "lifecycle-for-rust-laravel?/uuid-actor-keys",
-    "lifecycle-for-rust-laravel?/uuid-keys",
     "notifications-for-rust-laravel?/uuid-keys",
-    "notifications-for-rust-laravel?/uuid-subject-keys",
-    "notifications-for-rust-laravel?/uuid-context-keys",
-    "opening-hours-for-rust-laravel?/uuid-keys",
     "teams-for-rust-laravel?/uuid-keys",
-    "webhooks-for-rust-laravel?/uuid-keys",
 ]
 ## Users keyed by ULID (`WORKFLOWS_KEY_TYPE=ulid`).
 ulid-keys = [
     "approvals-for-rust-laravel?/ulid-keys",
     "forms-for-rust-laravel?/ulid-keys",
     "lifecycle-for-rust-laravel?/ulid-actor-keys",
-    "lifecycle-for-rust-laravel?/ulid-keys",
     "notifications-for-rust-laravel?/ulid-keys",
-    "notifications-for-rust-laravel?/ulid-subject-keys",
-    "notifications-for-rust-laravel?/ulid-context-keys",
-    "opening-hours-for-rust-laravel?/ulid-keys",
     "teams-for-rust-laravel?/ulid-keys",
-    "webhooks-for-rust-laravel?/ulid-keys",
 ]
 ## Owners keyed by UUID (`WORKFLOWS_OWNER_KEY_TYPE=uuid`) whatever the user key type: the
 ## notification context, calendar owners and webhook endpoint owners take the same type.

@@ -27,6 +27,28 @@ compile_error!("enable one of the `ulid-subject-keys` and `uuid-subject-keys` fe
 #[cfg(all(feature = "ulid-ids", feature = "uuid-ids"))]
 compile_error!("enable one of the `ulid-ids` and `uuid-ids` features, not both");
 
+// Owners and subjects follow string user keys, but Cargo can't forward that fallback to a bridge
+// without clashing with an explicit `*-owner-keys` / `*-subject-keys`: with a bridge on, name the
+// owner and subject key type too.
+#[cfg(all(
+    any(feature = "uuid-keys", feature = "ulid-keys"),
+    any(feature = "opening-hours", feature = "webhooks", feature = "notifications"),
+    not(any(feature = "uuid-owner-keys", feature = "ulid-owner-keys"))
+))]
+compile_error!(
+    "with `uuid-keys` / `ulid-keys` and the opening-hours, webhooks or notifications bridge, also enable \
+     `uuid-owner-keys` or `ulid-owner-keys` (owners follow users, but the bridge must be told)"
+);
+#[cfg(all(
+    any(feature = "uuid-keys", feature = "ulid-keys"),
+    any(feature = "lifecycle", feature = "notifications"),
+    not(any(feature = "uuid-subject-keys", feature = "ulid-subject-keys"))
+))]
+compile_error!(
+    "with `uuid-keys` / `ulid-keys` and the lifecycle or notifications bridge, also enable \
+     `uuid-subject-keys` or `ulid-subject-keys` (subjects follow users, but the bridge must be told)"
+);
+
 /// A key type the package stores host or own keys as: `i64`, [`Uuid`](laravel::str::Uuid) or
 /// [`Ulid`](laravel::str::Ulid). Each reads only its canonical spellings, so one row never
 /// answers to many: an integer as `5` or `"5"` (never `"05"`, `"+5"` or `" 5"`), a UUID

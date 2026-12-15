@@ -134,13 +134,18 @@ jobs:
         with: { workspaces: "${{ github.event.repository.name }}" }
       - name: Every key and id
         working-directory: ${{ github.event.repository.name }}
-        run: cargo test --workspace --features "${{ matrix.driver }},$BRIDGES,teams,forms,${{ matrix.keys }}-keys,${{ matrix.keys }}-ids"
+        run: cargo test --workspace --features "${{ matrix.driver }},$BRIDGES,teams,forms,${{ matrix.keys }}-keys,${{ matrix.keys }}-owner-keys,${{ matrix.keys }}-subject-keys,${{ matrix.keys }}-ids"
       - name: Every key and id, with approvals
         working-directory: ${{ github.event.repository.name }}
-        run: cargo test --workspace --features "${{ matrix.driver }},$BRIDGES,approvals,${{ matrix.keys }}-keys,${{ matrix.keys }}-ids"
+        run: cargo test --workspace --features "${{ matrix.driver }},$BRIDGES,approvals,${{ matrix.keys }}-keys,${{ matrix.keys }}-owner-keys,${{ matrix.keys }}-subject-keys,${{ matrix.keys }}-ids"
       - name: Ids alone
         working-directory: ${{ github.event.repository.name }}
         run: cargo test --workspace --features "${{ matrix.driver }},$BRIDGES,approvals,teams,forms,${{ matrix.keys }}-ids"
+      # Owners and subjects keyed apart from users, with every bridge on: each bridge takes one key
+      # type per side (a clash would define its key type twice).
+      - name: Owners and subjects apart from users
+        working-directory: ${{ github.event.repository.name }}
+        run: cargo check --workspace --all-targets --features "${{ matrix.driver }},$BRIDGES,${{ matrix.keys }}-keys,${{ matrix.keys == 'uuid' && 'ulid' || 'uuid' }}-owner-keys,${{ matrix.keys == 'uuid' && 'ulid' || 'uuid' }}-subject-keys"
       - name: Owner and subject keys alone
         working-directory: ${{ github.event.repository.name }}
         run: |
