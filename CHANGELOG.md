@@ -62,3 +62,4 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - `set_field` on a `date` field stores the calendar day in the version timezone instead of the UTC day (east of UTC it moved back a day).
 - An escalation whose first step run is gone fails with the `step_missing` message instead of the version-missing one.
 - A condition wait on a field the host reads through `workflow_field` (not a serialized attribute, e.g. a party from `approver_id`) is re-checked on any write to the subject, as PHP follows a relation's foreign key.
+- README usage: registers the approvals provider the approval step needs and reads the approver from `approver_id` (`.path("approver_id")`); `tests/readme.rs` now runs that exact subject type.

@@ -62,19 +62,20 @@ Delays, timeouts, retries, escalations and schedules wake on the scheduler, so r
 ## Usage
 
 ```rust
+use approvals_for_rust_laravel::{ApprovalsServiceProvider, GivesApprovals, HasApprovals};
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
 use workflows_for_rust_laravel::graph::build::{Party, Trigger, When};
 use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, WorkflowUser, host};
 use workflows_for_rust_laravel::{WorkflowsServiceProvider, workflows};
 
-// What a purchase request looks like to the engine.
+// What a purchase request looks like to the engine: the approver is the user in `approver_id`.
 impl WorkflowSubject for PurchaseRequest {
     fn workflow_type() -> SubjectType {
         SubjectType::new("purchase_request")
             .label("Purchase request")
             .owned_by("team_id", "team")
             .field(FieldDefinition::new("amount", FieldType::Decimal).label("Amount"))
-            .field(FieldDefinition::new("approver", FieldType::Party).label("Approver"))
+            .field(FieldDefinition::new("approver", FieldType::Party).label("Approver").path("approver_id"))
     }
 }
 
@@ -83,8 +84,13 @@ impl WorkflowUser for User {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
+// The approval step runs on the approvals crate.
+impl GivesApprovals for User {}
+impl HasApprovals for PurchaseRequest {}
+
 Application::configure().with_providers(|providers| {
     providers.add(WorkflowsServiceProvider::new().subject::<PurchaseRequest>().users::<User>());
+    providers.add(ApprovalsServiceProvider::new().approver::<User>().approvable::<PurchaseRequest>());
 });
 
 // The workflow itself is data: a JSON graph your users edit in a builder, or built in Rust.
