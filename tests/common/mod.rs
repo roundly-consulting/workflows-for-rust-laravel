@@ -13,6 +13,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
 use workflows_for_rust_laravel::enums::FieldType;
@@ -59,6 +60,10 @@ pub struct User {
     pub deleted_at: Option<Timestamp>,
 }
 
+impl SoftDeletable for User {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
+
 impl WorkflowUser for User {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
@@ -79,6 +84,10 @@ pub struct Document {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
+}
+
+impl SoftDeletable for Document {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
 impl WorkflowSubject for Document {
@@ -388,9 +397,7 @@ pub fn map() -> Map<String, Value> {
 }
 
 #[cfg(feature = "approvals")]
-impl approvals_for_rust_laravel::GivesApprovals for User {
-    const DELETED_AT: Option<&'static str> = Some("deleted_at");
-}
+impl approvals_for_rust_laravel::GivesApprovals for User {}
 
 #[cfg(feature = "approvals")]
 impl approvals_for_rust_laravel::HasApprovals for Document {}

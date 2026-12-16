@@ -1,8 +1,8 @@
 //! Structured failure details (1.4.0) on step runs and instances.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("workflow_step_runs", |table| {
             table.json("error_details").nullable().after("error_retryable");

@@ -24,6 +24,7 @@ use lifecycle_for_rust_laravel::models::LifecycleTransition;
 use lifecycle_for_rust_laravel::{
     Definition, LifecycleBuilder, LifecycleServiceProvider, LifecycleSubject, Lifecycles,
 };
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use serde_json::{Value, json};
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus, ValidationCode};
 use workflows_for_rust_laravel::models::{WorkflowDefinition, WorkflowInstance};
@@ -43,6 +44,8 @@ pub struct PurchaseRequest {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for PurchaseRequest {}
 
 impl WorkflowSubject for PurchaseRequest {
     fn workflow_type() -> SubjectType {
@@ -95,6 +98,8 @@ pub struct RemappedRequest {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for RemappedRequest {}
 
 impl WorkflowSubject for RemappedRequest {
     fn workflow_type() -> SubjectType {
@@ -488,6 +493,8 @@ pub struct LooseRequest {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for LooseRequest {}
 
 impl LifecycleSubject for LooseRequest {
     fn lifecycles(lifecycles: &mut Lifecycles) {

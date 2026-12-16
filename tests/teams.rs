@@ -59,9 +59,7 @@ impl BelongsToTeam for TeamRequest {
     const TEAM: laravel::model::Column<Self, Option<TeamId>> = TeamRequest::company_id;
 }
 
-impl HasTeams for User {
-    const DELETED_AT: Option<&'static str> = Some("deleted_at");
-}
+impl HasTeams for User {}
 
 fn create() -> Application {
     common::configure_with(common::provider().team_subject::<TeamRequest>())

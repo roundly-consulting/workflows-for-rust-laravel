@@ -28,7 +28,7 @@ published. Same tables, graph format and rules as its PHP twin,
 
 ## Installation
 
-Requires Rust 1.99, Laravel Rust 0.2 and a MySQL or PostgreSQL database.
+Requires Rust 1.99, Laravel Rust 0.3 and a MySQL or PostgreSQL database.
 
 ```bash
 cargo add workflows-for-rust-laravel

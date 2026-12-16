@@ -39,6 +39,9 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 
 ### Changed
 
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`. With the
+  approvals, lifecycle and teams bridges on 0.3, their host models (`GivesApprovals`,
+  `LifecycleSubject`, `HasTeams`) also implement the toolkit's `SoftDeletable`.
 - `{relative}` business units without their own `calendar` count on the graph's `settings.calendar` again (owner Q21), reverting the temporary `weekdays` choice of the wave 6c review (A25); PHP follows. `for_each` schedule filters now pass the version's calendar too.
 
 ### Fixed (dual review before the first release)
@@ -61,6 +64,8 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 
 ### Fixed
 
+- `workflows:prune` / `prune()` on SQLite reports one per deleted instance again (0.3's SQLite count also
+  held the step runs, waits and idempotency keys the delete cascaded to).
 - A trashed instance no longer escalates: firing an escalation skips trashed instances, escalations and step runs, as PHP's soft-delete scope hides them.
 - A waiting `start_workflow` step fails over a trashed child instead of waiting for it forever, and cancelling refuses a trashed instance and skips trashed children, as PHP.
 - `set_field` on a `date` field stores the calendar day in the version timezone instead of the UTC day (east of UTC it moved back a day).

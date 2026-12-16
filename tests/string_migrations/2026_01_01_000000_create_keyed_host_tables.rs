@@ -1,7 +1,7 @@
 //! Host tables keyed by this build's key types: members (users, `WORKFLOWS_KEY_TYPE`), tenants
 //! (owners, `WORKFLOWS_OWNER_KEY_TYPE`) and tickets (subjects, `WORKFLOWS_SUBJECT_KEY_TYPE`).
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use laravel::db::schema::Blueprint;
 
 fn primary(table: &mut Blueprint, key_type: &str) {
@@ -28,7 +28,7 @@ fn key(table: &mut Blueprint, name: &str, key_type: &str) {
     };
 }
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let (users, owners, subjects) = (
         workflows_for_rust_laravel::key_type(),
         workflows_for_rust_laravel::owner_key_type(),

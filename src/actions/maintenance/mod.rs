@@ -54,13 +54,13 @@ impl Prune {
                 crate::keys::advanced("workflow_instances", batch.last(), batch.last())?;
             }
             for id in &batch {
-                instances += i64::try_from(
-                    WorkflowInstance::query()
-                        .filter(WorkflowInstance::id.eq(*id))
-                        .delete()
-                        .await?,
-                )
-                .unwrap_or(0);
+                // One per instance, as PHP counts its `forceDelete()`s: SQLite's affected-row
+                // count also holds the step runs, waits and keys the delete cascades to.
+                let deleted = WorkflowInstance::query()
+                    .filter(WorkflowInstance::id.eq(*id))
+                    .delete()
+                    .await?;
+                instances += i64::from(deleted > 0);
             }
             if batch.len() < 500 {
                 break;

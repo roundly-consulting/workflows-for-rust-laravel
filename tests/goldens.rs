@@ -291,7 +291,7 @@ fn normalise(value: Value, stored: bool) -> Value {
 }
 
 /// A row as PDO hands it to PHP: integers, floats and text as stored.
-fn raw(row: &laravel::db::AnyRow) -> Value {
+fn raw(row: &laravel::db::Row) -> Value {
     let mut map = Map::new();
     for column in row.column_names() {
         let value = if let Ok(value) = row.try_get::<Option<i64>>(column) {

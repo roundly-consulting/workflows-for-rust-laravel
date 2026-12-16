@@ -1,8 +1,8 @@
 //! The idempotency ledger: start keys (with a TTL) and step effects.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_idempotency_keys", |table| {
             crate::keys::primary(table);
