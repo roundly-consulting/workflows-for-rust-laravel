@@ -289,9 +289,10 @@ async fn condition_holds(
         None => None,
     };
     let (owner_model, owner_type) = match owner {
+        // The caller's owner: PHP takes the model itself, trashed or not.
         Some(reference) => match registry.for_morph(&reference.kind) {
             Some(kind) => (
-                registry.load(reference).await?,
+                registry.load_with_trashed(reference).await?,
                 Some(std::sync::Arc::new(kind.for_owner(owner).await?)),
             ),
             None => (None, None),

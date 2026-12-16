@@ -22,7 +22,7 @@ use laravel::time::Timestamp;
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
 use workflows_for_rust_laravel::graph::build::{Party, Trigger, When};
 use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, host};
-use workflows_for_rust_laravel::workflows;
+use workflows_for_rust_laravel::{SoftDeletable, workflows};
 
 /// The README's purchase request.
 #[model(table = "documents", morph = "purchase_request")]
@@ -55,6 +55,8 @@ impl WorkflowSubject for PurchaseRequest {
             )
     }
 }
+
+impl SoftDeletable for PurchaseRequest {}
 
 impl HasApprovals for PurchaseRequest {}
 

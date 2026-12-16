@@ -22,6 +22,7 @@ use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use serde_json::{Value, json};
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus, ValidationCode};
 use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, host};
@@ -43,6 +44,8 @@ struct Gadget {
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for Gadget {}
 
 impl WorkflowSubject for Gadget {
     fn workflow_type() -> SubjectType {

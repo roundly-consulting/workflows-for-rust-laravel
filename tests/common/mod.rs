@@ -37,6 +37,11 @@ pub struct Company {
     pub plan: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
+}
+
+impl SoftDeletable for Company {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
 impl WorkflowSubject for Company {
@@ -64,9 +69,7 @@ impl SoftDeletable for User {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
 
-impl WorkflowUser for User {
-    const DELETED_AT: Option<&'static str> = Some("deleted_at");
-}
+impl WorkflowUser for User {}
 
 #[model(morph = "document")]
 pub struct Document {
@@ -91,8 +94,6 @@ impl SoftDeletable for Document {
 }
 
 impl WorkflowSubject for Document {
-    const DELETED_AT: Option<&'static str> = Some("deleted_at");
-
     fn workflow_type() -> SubjectType {
         SubjectType::new("document")
             .label("Document")

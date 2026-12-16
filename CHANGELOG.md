@@ -42,6 +42,13 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`. With the
   approvals, lifecycle and teams bridges on 0.3, their host models (`GivesApprovals`,
   `LifecycleSubject`, `HasTeams`) also implement the toolkit's `SoftDeletable`.
+- Host models name their soft-delete column once, on the toolkit's `SoftDeletable` (re-exported as
+  `workflows_for_rust_laravel::SoftDeletable`): `WorkflowSubject` and `WorkflowUser` require it and lose
+  their own `DELETED_AT` constant (breaking: move the constant to `impl SoftDeletable for X`, or write
+  `impl SoftDeletable for X {}`). A trashed host row is gone wherever PHP's `SoftDeletes` scope hides it:
+  `subjects().load()` (PHP's `query()->find()`), the webhook subject lookup and the schedule walk skip it.
+  An owner the caller hands to a start or a dry run is still read as given, trashed or not, as PHP takes
+  the model itself.
 - ULID keys (`ulid-keys`, `ulid-owner-keys`, `ulid-subject-keys`, `ulid-ids`) are the toolkit's
   `LowerUlid` (re-exported as `workflows_for_rust_laravel::LowerUlid`): stored, bound and printed lower
   case, as PHP's `HasUlids` stores them, so rows a PHP app wrote are found, paged and pruned. Either case

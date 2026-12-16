@@ -18,6 +18,7 @@ mod common;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde_json::{Map, Value, json};
 use teams_for_rust_laravel::data::{AddMember, CreateTeam};
@@ -45,6 +46,8 @@ pub struct TeamRequest {
     #[allow(missing_docs)]
     pub updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for TeamRequest {}
 
 impl WorkflowSubject for TeamRequest {
     fn workflow_type() -> SubjectType {

@@ -158,7 +158,12 @@ async fn emitted(event: Event<LifecycleTransitioned>) -> laravel::Result<()> {
     );
     // A subject workflows can't load (not a registered type, or gone) emits nothing: emitted
     // subject-less, it would reach subject-less waits and definitions PHP never reaches.
-    let Some(subject) = crate::subjects::subjects().await.load(&event.subject).await? else {
+    // PHP emits about the event's own model, trashed or not.
+    let Some(subject) = crate::subjects::subjects()
+        .await
+        .load_with_trashed(&event.subject)
+        .await?
+    else {
         return Ok(());
     };
     let mut payload = Map::new();

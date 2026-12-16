@@ -68,6 +68,8 @@ pub use provider::WorkflowsServiceProvider;
 pub use enums_for_rust_laravel::Helpers;
 /// For hosts implementing the package's contracts (`WorkflowSubject`, `ResolvesSystemUser`, …).
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The toolkit's host-model soft-delete hook: subjects and the user model implement it.
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 /// Host references, as the API takes them, and their swappable JSON rendering.
 pub use package_toolkit_for_rust_laravel::reference::{DefaultReference, ModelRef, RefKey, RenderReference};
 

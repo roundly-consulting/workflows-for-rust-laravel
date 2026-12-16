@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use laravel::db::{self, Values, col};
 use laravel::model::Model;
 use package_toolkit_for_rust_laravel::async_trait;
-use package_toolkit_for_rust_laravel::database::query;
+use package_toolkit_for_rust_laravel::database::{SoftDeletable, is_trashed, query, query_without_trashed};
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -291,7 +291,15 @@ pub(crate) fn valid_type_key(key: &str) -> bool {
 /// `DescribesWorkflowSubject` + `HasWorkflows` + `HasWorkflowOwner` +
 /// `ResolvesWorkflowFields`). Register it with `WorkflowsServiceProvider::subject::<M>()`.
 ///
+/// It is also the toolkit's [`SoftDeletable`] (re-exported as `workflows_for_rust_laravel::SoftDeletable`),
+/// which names the soft-delete column once for every crate: a trashed row is gone to the engine, as
+/// PHP's `SoftDeletes` scope hides it.
+///
 /// ```ignore
+/// impl SoftDeletable for PurchaseRequest {
+///     const DELETED_AT: Option<&'static str> = Some("deleted_at");
+/// }
+///
 /// impl WorkflowSubject for PurchaseRequest {
 ///     fn workflow_type() -> SubjectType {
 ///         SubjectType::new("purchase_request")
@@ -302,12 +310,9 @@ pub(crate) fn valid_type_key(key: &str) -> bool {
 ///     }
 /// }
 /// ```
-pub trait WorkflowSubject: Model<Key: WorkflowKey> + Serialize + Send + Sync + 'static {
+pub trait WorkflowSubject: Model<Key: WorkflowKey> + SoftDeletable + Serialize + Send + Sync + 'static {
     /// The subject type.
     fn workflow_type() -> SubjectType;
-
-    /// The soft-delete column, when the model soft-deletes.
-    const DELETED_AT: Option<&'static str> = None;
 
     /// The owner (default: the type's `owned_by` column).
     fn workflow_owner(&self) -> impl Future<Output = laravel::Result<Option<ModelRef>>> + Send {
@@ -470,12 +475,9 @@ pub fn same(a: Option<&ModelRef>, b: Option<&ModelRef>) -> bool {
 }
 
 /// The host's user model, the one `user`, `field` and `triggered_by` parties resolve to (the
-/// PHP `workflows.models.user`). Name its soft-delete column so a deleted user is never a party,
-/// as PHP's `SoftDeletes` scope skips them.
-pub trait WorkflowUser: Model<Key = UserKey> + Serialize + Send + Sync + 'static {
-    /// The soft-delete column, when the model soft-deletes.
-    const DELETED_AT: Option<&'static str> = None;
-}
+/// PHP `workflows.models.user`). Name its soft-delete column on [`SoftDeletable`] so a deleted user
+/// is never a party, as PHP's `SoftDeletes` scope skips them.
+pub trait WorkflowUser: Model<Key = UserKey> + SoftDeletable + Serialize + Send + Sync + 'static {}
 
 /// A loaded host model, type-erased.
 #[async_trait]
@@ -514,7 +516,7 @@ impl<M: WorkflowSubject> Host for Loaded<M> {
     }
 
     fn trashed(&self) -> bool {
-        M::DELETED_AT.is_some_and(|column| self.attributes().get(column).is_some_and(|value| !value.is_null()))
+        is_trashed(&self.0)
     }
 
     async fn owner(&self) -> laravel::Result<Option<ModelRef>> {
@@ -549,7 +551,8 @@ pub fn downcast<M: WorkflowSubject>(host: &HostModel) -> Option<&M> {
     host.as_any().downcast_ref::<M>()
 }
 
-type Loader = Arc<dyn Fn(RefKey) -> BoxFuture<'static, laravel::Result<Option<HostModel>>> + Send + Sync>;
+/// Loads a model by key; `true` also finds a trashed one.
+type Loader = Arc<dyn Fn(RefKey, bool) -> BoxFuture<'static, laravel::Result<Option<HostModel>>> + Send + Sync>;
 type Exists = Arc<dyn Fn(UserKey) -> BoxFuture<'static, laravel::Result<bool>> + Send + Sync>;
 /// Resolves a subject's owner when its type declares none: `None` = not mine, `Some(Ok(owner))` =
 /// resolved, `Some(Err(..))` = the lookup failed (it propagates, so the work retries).
@@ -616,18 +619,24 @@ impl Subjects {
             self.error(key_type_mismatch(role, M::META.morph));
             return;
         }
-        let loader: Loader = Arc::new(|id| {
+        let loader: Loader = Arc::new(|id, with_trashed| {
             Box::pin(async move {
                 let Some(id) = <M::Key as WorkflowKey>::from_ref(&id) else {
                     return Ok(None);
                 };
-                Ok(query::<M>().find(id).await?.map(host))
+                let builder = if with_trashed {
+                    query::<M>()
+                } else {
+                    query_without_trashed::<M>()
+                };
+                Ok(builder.find(id).await?.map(host))
             })
         });
         let finder: Finder = Arc::new(|column, value| {
             Box::pin(async move {
                 let column = laravel::db::col(column);
-                let builder = query::<M>();
+                // Trashed rows are skipped, as PHP's `SoftDeletes` scope does.
+                let builder = query_without_trashed::<M>();
                 // Typed binds: PostgreSQL won't compare an integer column with a text value.
                 let builder = match &value {
                     Value::Number(number) if number.is_i64() => builder.filter(column.eq(number.as_i64())),
@@ -653,12 +662,9 @@ impl Subjects {
                     None => None,
                 };
                 // Trashed subjects are skipped, as PHP's `SoftDeletes` scope does.
-                let mut page = query::<M>();
+                let mut page = query_without_trashed::<M>();
                 if let Some(after) = after {
                     page = page.filter(key.clone().gt(after));
-                }
-                if let Some(column) = M::DELETED_AT {
-                    page = page.filter(laravel::db::col(column).is_null());
                 }
                 let models = page.order_by(key.asc()).limit(limit).get().await?;
                 crate::keys::advanced(
@@ -686,14 +692,8 @@ impl Subjects {
 
     /// Sets the user model parties resolve to: a missing or soft-deleted user resolves to nobody.
     pub fn users<U: WorkflowUser>(&self) {
-        let exists: Exists = Arc::new(|id| {
-            Box::pin(async move {
-                let Some(user) = query::<U>().find(id).await? else {
-                    return Ok(false);
-                };
-                Ok(U::DELETED_AT.is_none_or(|column| attributes_of(&user).get(column).is_none_or(Value::is_null)))
-            })
-        });
+        let exists: Exists =
+            Arc::new(|id| Box::pin(async move { Ok(query_without_trashed::<U>().find(id).await?.is_some()) }));
         *self.users.write().unwrap_or_else(PoisonError::into_inner) = Some((U::META.morph.to_owned(), exists));
     }
 
@@ -800,12 +800,22 @@ impl Subjects {
     }
 
     /// Loads the model `reference` names (`None` when unregistered, not a key of the model's type,
-    /// or gone).
+    /// gone or trashed, as PHP's `query()->find()`).
     ///
     /// # Errors
     ///
     /// A query failure.
     pub async fn load(&self, reference: &ModelRef) -> Result<Option<HostModel>> {
+        self.load_as(reference, false).await
+    }
+
+    /// [`load`](Self::load), a trashed model included (a model PHP holds already, such as an
+    /// event's subject).
+    pub(crate) async fn load_with_trashed(&self, reference: &ModelRef) -> Result<Option<HostModel>> {
+        self.load_as(reference, true).await
+    }
+
+    async fn load_as(&self, reference: &ModelRef, with_trashed: bool) -> Result<Option<HostModel>> {
         let loader = {
             let morphs = self.by_morph.read().unwrap_or_else(PoisonError::into_inner);
             let keys = self.by_key.read().unwrap_or_else(PoisonError::into_inner);
@@ -815,7 +825,7 @@ impl Subjects {
                 .map(|entry| entry.loader.clone())
         };
         match loader {
-            Some(loader) => Ok(loader(reference.id.clone()).await?),
+            Some(loader) => Ok(loader(reference.id.clone(), with_trashed).await?),
             None => Ok(None),
         }
     }
@@ -828,7 +838,7 @@ impl Subjects {
     /// A query failure.
     pub async fn exists(&self, reference: &ModelRef) -> Result<Option<bool>> {
         if self.for_morph(&reference.kind).is_some() {
-            return Ok(Some(self.load(reference).await?.is_some_and(|model| !model.trashed())));
+            return Ok(Some(self.load(reference).await?.is_some()));
         }
         let users = self.users.read().unwrap_or_else(PoisonError::into_inner).clone();
         match users {
@@ -840,7 +850,7 @@ impl Subjects {
         }
     }
 
-    /// The models of type `key` whose `column` equals `value`, by key.
+    /// The models of type `key` whose `column` equals `value`, by key (trashed ones skipped).
     ///
     /// # Errors
     ///

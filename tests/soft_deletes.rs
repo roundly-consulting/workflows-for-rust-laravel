@@ -1,5 +1,6 @@
 //! Trashed instances are gone to the engine, as PHP's `SoftDeletes` scope hides them: a waiting
-//! parent fails over a trashed child, and cancelling skips trashed instances.
+//! parent fails over a trashed child, and cancelling skips trashed instances. Trashed host rows are
+//! gone too, as PHP's `query()->find()` hides them.
 
 // The fixtures key users, companies and documents by integers: the string-key builds run
 // `string_keys.rs` instead.
@@ -26,7 +27,7 @@ use workflows_for_rust_laravel::models::{StepRun, WorkflowInstance};
 use workflows_for_rust_laravel::steps::{StepContext, StepOutcome, StepResult, StepType};
 use workflows_for_rust_laravel::workflows;
 
-use common::{graph, node, published};
+use common::{graph, node, published, r};
 
 /// Trashes its own instance (a host deleting the run while it works).
 struct TrashSelf;
@@ -167,5 +168,29 @@ async fn cancelling_skips_trashed_instances(app: Application) -> laravel::Result
     instances.cancel(fresh(&parent).await?, None).await?;
     assert_eq!(fresh(&parent).await?.status, InstanceStatus::Cancelled);
     assert_eq!(fresh(&child).await?.status, InstanceStatus::Waiting);
+    Ok(())
+}
+
+/// Q25: a host model's soft-delete column is named once, on the toolkit's `SoftDeletable`. A trashed
+/// subject or owner is gone to the registry, as PHP's `query()->find()` hides it.
+#[laravel::test(app = app)]
+async fn the_registry_hides_trashed_host_models(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let mut acme = common::company("Acme").await?;
+    let mut doc = common::document(Some(&acme)).await?;
+    let registry = workflows_for_rust_laravel::subjects::subjects().await;
+    assert!(registry.load(&r(&acme)).await?.is_some());
+    assert!(registry.load(&r(&doc)).await?.is_some());
+    update!(acme {
+        deleted_at: Some(Timestamp::now())
+    })
+    .await?;
+    update!(doc {
+        deleted_at: Some(Timestamp::now())
+    })
+    .await?;
+    assert!(registry.load(&r(&acme)).await?.is_none());
+    assert!(registry.load(&r(&doc)).await?.is_none());
+    assert_eq!(registry.exists(&r(&doc)).await?, Some(false));
     Ok(())
 }

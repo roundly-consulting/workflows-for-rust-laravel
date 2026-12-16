@@ -76,6 +76,8 @@ pub struct SneakyRequest {
     pub updated_at: Option<Timestamp>,
 }
 
+impl SoftDeletable for SneakyRequest {}
+
 impl WorkflowSubject for SneakyRequest {
     fn workflow_type() -> SubjectType {
         SubjectType::new("sneaky_request")

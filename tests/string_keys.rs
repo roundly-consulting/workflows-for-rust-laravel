@@ -21,6 +21,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use serde_json::{Value, json};
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
 use workflows_for_rust_laravel::models::{WorkflowDefinition, WorkflowDryRun, WorkflowInstance};
@@ -41,6 +42,8 @@ pub struct Member {
     pub updated_at: Option<Timestamp>,
 }
 
+impl SoftDeletable for Member {}
+
 impl WorkflowUser for Member {}
 
 /// An owner keyed by this build's owner key type.
@@ -52,6 +55,8 @@ pub struct Tenant {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for Tenant {}
 
 impl WorkflowSubject for Tenant {
     fn workflow_type() -> SubjectType {
@@ -74,9 +79,11 @@ pub struct Ticket {
     pub deleted_at: Option<Timestamp>,
 }
 
-impl WorkflowSubject for Ticket {
+impl SoftDeletable for Ticket {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
 
+impl WorkflowSubject for Ticket {
     fn workflow_type() -> SubjectType {
         SubjectType::new("ticket")
             .owned_by("tenant_id", "key_tenant")
@@ -113,6 +120,8 @@ type Stranger = i64;
 pub struct Outsider {
     pub id: Stranger,
 }
+
+impl SoftDeletable for Outsider {}
 
 impl WorkflowSubject for Outsider {
     fn workflow_type() -> SubjectType {

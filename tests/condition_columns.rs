@@ -18,6 +18,7 @@ mod common;
 use laravel::model::{create, model, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Value, json};
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
@@ -36,6 +37,8 @@ struct Assignable {
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for Assignable {}
 
 impl WorkflowSubject for Assignable {
     fn workflow_type() -> SubjectType {

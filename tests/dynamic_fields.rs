@@ -21,6 +21,7 @@ mod common;
 use laravel::model::{create, model, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Value, json};
 use workflows_for_rust_laravel::enums::{FieldType, ValidationCode};
@@ -87,6 +88,8 @@ async fn region_field(owner: Option<ModelRef>) -> Vec<FieldDefinition> {
     }
 }
 
+impl SoftDeletable for Tenant {}
+
 impl WorkflowSubject for Tenant {
     fn workflow_type() -> SubjectType {
         SubjectType::new("tenant")
@@ -106,6 +109,8 @@ struct Ticket {
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
 }
+
+impl SoftDeletable for Ticket {}
 
 impl WorkflowSubject for Ticket {
     fn workflow_type() -> SubjectType {

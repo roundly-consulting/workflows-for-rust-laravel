@@ -183,9 +183,6 @@ async fn subject(
         return Err(WorkflowsError::SubjectOwnerMismatch);
     }
     for candidate in registry.find_by(subject_key, field.attribute(), value).await? {
-        if candidate.trashed() {
-            continue;
-        }
         if owner.is_none() || registry.matches(owner, Some(&candidate)).await? {
             return Ok(Some(candidate));
         }

@@ -250,9 +250,10 @@ async fn walk(data: &DryRunData, owner: Option<&ModelRef>) -> Result<DryRunResul
         }
     };
     let (owner_model, owner_type) = match owner {
+        // The caller's owner: PHP takes the model itself, trashed or not.
         Some(reference) => match registry.for_morph(&reference.kind) {
             Some(kind) => (
-                registry.load(reference).await?,
+                registry.load_with_trashed(reference).await?,
                 Some(Arc::new(kind.for_owner(owner).await?)),
             ),
             None => (None, None),

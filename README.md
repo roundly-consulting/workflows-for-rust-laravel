@@ -67,7 +67,7 @@ use approvals_for_rust_laravel::{ApprovalsServiceProvider, GivesApprovals, HasAp
 use workflows_for_rust_laravel::enums::{FieldType, InstanceStatus};
 use workflows_for_rust_laravel::graph::build::{Party, Trigger, When};
 use workflows_for_rust_laravel::subjects::{FieldDefinition, SubjectType, WorkflowSubject, WorkflowUser, host};
-use workflows_for_rust_laravel::{WorkflowsServiceProvider, workflows};
+use workflows_for_rust_laravel::{SoftDeletable, WorkflowsServiceProvider, workflows};
 
 // What a purchase request looks like to the engine: the approver is the user in `approver_id`.
 impl WorkflowSubject for PurchaseRequest {
@@ -80,10 +80,14 @@ impl WorkflowSubject for PurchaseRequest {
     }
 }
 
-// Who parties resolve to: a soft-deleted user is never one.
-impl WorkflowUser for User {
+// Soft deletes, named once for every crate: a trashed user is never a party.
+impl SoftDeletable for User {
     const DELETED_AT: Option<&'static str> = Some("deleted_at");
 }
+impl SoftDeletable for PurchaseRequest {}
+
+// Who parties resolve to.
+impl WorkflowUser for User {}
 
 // The approval step runs on the approvals crate.
 impl GivesApprovals for User {}

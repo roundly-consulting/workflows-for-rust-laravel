@@ -39,11 +39,7 @@ pub(crate) fn calendar(version: &WorkflowVersion) -> Option<String> {
 /// The instance's subject model.
 pub(crate) async fn subject(instance: &WorkflowInstance) -> Result<Option<HostModel>> {
     match instance.subject() {
-        Some(reference) => Ok(subjects()
-            .await
-            .load(&reference)
-            .await?
-            .filter(|model| !model.trashed())),
+        Some(reference) => Ok(subjects().await.load(&reference).await?),
         None => Ok(None),
     }
 }
