@@ -83,16 +83,16 @@ features = ["sqlite"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
-crypto-for-rust-laravel = { version = "0.1", path = "../crypto-for-rust-laravel" }
-approvals-for-rust-laravel = { version = "0.1", path = "../approvals-for-rust-laravel", optional = true }
-forms-for-rust-laravel = { version = "0.1", path = "../forms-for-rust-laravel", optional = true }
-lifecycle-for-rust-laravel = { version = "0.1", path = "../lifecycle-for-rust-laravel", optional = true }
-notifications-for-rust-laravel = { version = "0.1", path = "../notifications-for-rust-laravel", optional = true }
-opening-hours-for-rust-laravel = { version = "0.1", path = "../opening-hours-for-rust-laravel", optional = true }
-teams-for-rust-laravel = { version = "0.1", path = "../teams-for-rust-laravel", optional = true }
-webhooks-for-rust-laravel = { version = "0.1", path = "../webhooks-for-rust-laravel", optional = true }
+package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
+enums-for-rust-laravel = { version = "0.1" }
+crypto-for-rust-laravel = { version = "0.1" }
+approvals-for-rust-laravel = { version = "0.1", optional = true }
+forms-for-rust-laravel = { version = "0.1", optional = true }
+lifecycle-for-rust-laravel = { version = "0.1", optional = true }
+notifications-for-rust-laravel = { version = "0.1", optional = true }
+opening-hours-for-rust-laravel = { version = "0.1", optional = true }
+teams-for-rust-laravel = { version = "0.1", optional = true }
+webhooks-for-rust-laravel = { version = "0.1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -102,15 +102,15 @@ tracing = "0.1"
 
 [dev-dependencies]
 # The webhooks bridge test boots webhooks with the providers it requires.
-http-client-rate-limits-for-rust-laravel = { version = "0.1", path = "../http-client-rate-limits-for-rust-laravel" }
+http-client-rate-limits-for-rust-laravel = { version = "0.1" }
 # The forms bridge test boots forms with its media library.
-media-library-for-rust-laravel = { version = "0.1", path = "../media-library-for-rust-laravel" }
+media-library-for-rust-laravel = { version = "0.1" }
 # The notifications bridge test boots notifications with the options store it requires.
-options-for-rust-laravel = { version = "0.1", path = "../options-for-rust-laravel" }
-safe-fetch-for-rust-laravel = { version = "0.1", path = "../safe-fetch-for-rust-laravel" }
-sentinel-for-rust-laravel = { version = "0.1", path = "../sentinel-for-rust-laravel" }
+options-for-rust-laravel = { version = "0.1" }
+safe-fetch-for-rust-laravel = { version = "0.1" }
+sentinel-for-rust-laravel = { version = "0.1" }
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
+testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]
