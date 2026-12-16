@@ -125,7 +125,8 @@ pub struct ValueScope {
     pub starter: Option<ModelRef>,
     /// The declared input types.
     pub input_types: BTreeMap<String, FieldType>,
-    /// The graph's default calendar.
+    /// The graph's default calendar: business units of a `{relative}` value without their own
+    /// count on it (else on `weekdays`).
     pub calendar: Option<String>,
 }
 
@@ -208,9 +209,8 @@ pub async fn resolve(value: &Value, scope: &ValueScope) -> Result<Resolved> {
             &duration,
             scope.now,
             &scope.timezone,
-            // PHP `Values::resolve` passes no default calendar, so business units without their
-            // own `calendar` count on `weekdays`, not the graph's `settings.calendar` (port.md §8).
-            None,
+            // Business units without their own `calendar` count on the graph's (owner Q21).
+            scope.calendar.as_deref(),
             scope.owner.as_ref(),
         )
         .await?;

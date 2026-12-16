@@ -26,6 +26,16 @@ pub(crate) fn timezone(version: &WorkflowVersion) -> String {
     }
 }
 
+/// The graph's default calendar (`settings.calendar`), or `None` for `weekdays` (PHP
+/// `Runtime::calendar`).
+pub(crate) fn calendar(version: &WorkflowVersion) -> Option<String> {
+    version
+        .parsed_graph()
+        .setting("calendar")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
 /// The instance's subject model.
 pub(crate) async fn subject(instance: &WorkflowInstance) -> Result<Option<HostModel>> {
     match instance.subject() {
@@ -122,11 +132,7 @@ pub(crate) async fn scope(
         },
         None => (None, None),
     };
-    let calendar = version
-        .parsed_graph()
-        .setting("calendar")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let calendar = calendar(version);
     Ok(ValueScope {
         subject,
         subject_type,

@@ -17,16 +17,19 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value, json};
+use workflows_for_rust_laravel::calendars::BusinessCalendar;
 use workflows_for_rust_laravel::enums::FieldType;
 use workflows_for_rust_laravel::values::{
     Outputs, Resolved, ValueScope, calendar_date, date, is_ref, is_relative, normalize, path, resolve, resolve_map,
     truthy, type_of,
 };
+use workflows_for_rust_laravel::workflows;
 
 fn utc() -> laravel::time::tz::TimeZone {
     laravel::time::tz::TimeZone::UTC
@@ -223,20 +226,59 @@ async fn resolves_paths_refs_and_relative_durations_against_a_scope(app: Applica
     Ok(())
 }
 
-/// A25: as PHP's `Values::resolve`, a `{relative}` business duration counts on `weekdays`, not on
-/// the graph's default calendar.
+/// Open every day, all day: one business day after a Friday is the Saturday.
+struct AllWeek;
+
+impl BusinessCalendar for AllWeek {
+    fn timezone(&self) -> laravel::time::tz::TimeZone {
+        utc()
+    }
+
+    fn is_business_day(&self, _date: laravel::time::civil::Date) -> bool {
+        true
+    }
+
+    fn is_open_at(&self, _instant: Timestamp) -> bool {
+        true
+    }
+
+    fn next_open(&self, instant: Timestamp) -> Option<Timestamp> {
+        Some(instant)
+    }
+
+    fn next_close(&self, _instant: Timestamp) -> Option<Timestamp> {
+        None
+    }
+}
+
+/// Owner Q21 (2026-12-16; reverts A25): a `{relative}` business duration without its own
+/// `calendar` counts on the graph's default calendar, and PHP now does the same.
 #[laravel::test(app = common::create)]
-async fn a_relative_business_duration_counts_on_weekdays(app: Application) -> laravel::Result<()> {
+async fn a_relative_business_duration_counts_on_the_graph_calendar(app: Application) -> laravel::Result<()> {
     let _ = &app;
+    workflows()
+        .await
+        .calendars()
+        .register("all_week", |_owner, _zone| async {
+            Ok(Arc::new(AllWeek) as Arc<dyn BusinessCalendar>)
+        })
+        .await;
     let friday = "2026-11-06T10:00:00Z"
         .parse::<laravel::time::Timestamp>()
         .expect("instant");
+    let relative = json!({"relative": {"amount": 1, "unit": "business_days"}});
     let mut scope = ValueScope::empty(friday, "UTC");
-    scope.calendar = Some("nowhere".to_owned());
-    let resolved = resolve(&json!({"relative": {"amount": 1, "unit": "business_days"}}), &scope).await?;
-    let Resolved::Date(at) = resolved else {
-        panic!("a date: {resolved:?}");
+    let day = |resolved: Resolved| {
+        let Resolved::Date(at) = resolved else {
+            panic!("a date: {resolved:?}");
+        };
+        at.strftime("%a %H:%M").to_string()
     };
-    assert_eq!(at.strftime("%a %H:%M").to_string(), "Mon 10:00");
+    assert_eq!(day(resolve(&relative, &scope).await?), "Mon 10:00");
+    scope.calendar = Some("all_week".to_owned());
+    assert_eq!(day(resolve(&relative, &scope).await?), "Sat 10:00");
+    // The value's own calendar still wins.
+    let own = json!({"relative": {"amount": 1, "unit": "business_days", "calendar": "weekdays"}});
+    assert_eq!(day(resolve(&own, &scope).await?), "Mon 10:00");
     Ok(())
 }

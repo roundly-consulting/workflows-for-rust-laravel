@@ -308,11 +308,7 @@ async fn condition_holds(
     scope.trigger = data.payload.clone();
     scope.starter = data.by.clone();
     scope.input_types = crate::steps::declared_inputs(&version.trigger);
-    scope.calendar = version
-        .parsed_graph()
-        .setting("calendar")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    scope.calendar = runtime::calendar(version);
     crate::conditions::evaluate(&condition, &scope).await
 }
 

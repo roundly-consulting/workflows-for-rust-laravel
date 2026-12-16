@@ -37,6 +37,10 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
   another type is refused with `invalid_configuration`. A keyset walk over lower-case ULIDs stops
   with an error instead of repeating a page forever.
 
+### Changed
+
+- `{relative}` business units without their own `calendar` count on the graph's `settings.calendar` again (owner Q21), reverting the temporary `weekdays` choice of the wave 6c review (A25); PHP follows. `for_each` schedule filters now pass the version's calendar too.
+
 ### Fixed (dual review before the first release)
 
 - Graph durations never panic: each part is capped at 100 000, and a result past the representable

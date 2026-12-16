@@ -111,12 +111,23 @@ async fn evaluate(id: crate::keys::WorkflowId, now: Timestamp) -> Result<i64> {
         }
         let mut found: Option<Vec<HostModel>> = None;
         let work_owner = owner.clone();
+        let calendar = crate::engine::runtime::calendar(&version);
         crate::contracts::owner_context()
             .await
             .run(
                 owner.as_ref(),
                 Box::pin(async {
-                    found = Some(matching(&locked, &trigger, work_owner.as_ref(), now, &timezone).await?);
+                    found = Some(
+                        matching(
+                            &locked,
+                            &trigger,
+                            work_owner.as_ref(),
+                            now,
+                            &timezone,
+                            calendar.as_deref(),
+                        )
+                        .await?,
+                    );
                     Ok(())
                 }),
             )
@@ -157,6 +168,7 @@ async fn matching(
     owner: Option<&ModelRef>,
     now: Timestamp,
     timezone: &str,
+    calendar: Option<&str>,
 ) -> laravel::Result<Vec<HostModel>> {
     let registry = subjects().await;
     let Some(key) = &definition.subject_key else {
@@ -197,6 +209,7 @@ async fn matching(
             }
             if let Some(condition) = &condition {
                 let mut scope = ValueScope::empty(now, timezone);
+                scope.calendar = calendar.map(str::to_owned);
                 scope.subject = Some(subject.clone());
                 scope.subject_type = Some(kind.clone());
                 scope.owner = owner.cloned();

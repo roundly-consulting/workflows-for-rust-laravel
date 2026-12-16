@@ -244,3 +244,72 @@ async fn caps_a_per_subject_schedule_and_refuses_it_without_a_subject_type(app: 
     );
     Ok(())
 }
+
+/// Open every day, all day.
+struct AllWeek;
+
+impl workflows_for_rust_laravel::calendars::BusinessCalendar for AllWeek {
+    fn timezone(&self) -> laravel::time::tz::TimeZone {
+        laravel::time::tz::TimeZone::UTC
+    }
+
+    fn is_business_day(&self, _date: laravel::time::civil::Date) -> bool {
+        true
+    }
+
+    fn is_open_at(&self, _instant: Timestamp) -> bool {
+        true
+    }
+
+    fn next_open(&self, instant: Timestamp) -> Option<Timestamp> {
+        Some(instant)
+    }
+
+    fn next_close(&self, _instant: Timestamp) -> Option<Timestamp> {
+        None
+    }
+}
+
+/// Owner Q21: a `for_each` filter's `{relative}` business duration counts on the graph's
+/// calendar, as PHP's `EvaluateSchedulesAction` now does.
+#[laravel::test(app = common::create)]
+async fn a_per_subject_filter_counts_on_the_graph_calendar(app: Application) -> laravel::Result<()> {
+    workflows()
+        .await
+        .calendars()
+        .register("all_week", |_owner, _zone| async {
+            Ok(std::sync::Arc::new(AllWeek)
+                as std::sync::Arc<
+                    dyn workflows_for_rust_laravel::calendars::BusinessCalendar,
+                >)
+        })
+        .await;
+    at(&app, "2026-11-06T08:00:00Z");
+    // Due on Sunday: before Monday 09:00 (weekdays), not before Saturday 09:00 (the graph's).
+    create!(Document {
+        title: Some("Doc".to_owned()),
+        due_on: Some("2026-11-08T00:00:00Z".parse::<Timestamp>().expect("instant"))
+    })
+    .await?;
+    published(
+        "chase",
+        graph(
+            vec![
+                node(
+                    "start",
+                    "trigger",
+                    json!({"trigger": "schedule", "cron": "0 9 * * *", "timezone": "UTC", "for_each": {"where": {"field": "subject.due_on", "op": "before", "value": {"relative": {"amount": 1, "unit": "business_days"}}}}}),
+                ),
+                node("done", "end", json!([])),
+            ],
+            &[("start", "done", None)],
+            json!({"calendar": "all_week"}),
+        ),
+        None,
+        Some("document"),
+    )
+    .await?;
+    at(&app, "2026-11-06T09:00:00Z");
+    assert_eq!(schedules().await?, 0);
+    Ok(())
+}
