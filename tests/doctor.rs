@@ -78,7 +78,11 @@ async fn fails_a_published_version_whose_step_type_or_calendar_is_gone(app: Appl
         json!({"calendar": "nowhere"}),
     );
     laravel::db::table("workflow_versions")
-        .filter(laravel::db::col("id").eq(definition.current_version_id.unwrap_or_default()))
+        .filter(
+            laravel::db::col("id").eq(definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id)),
+        )
         .update(
             laravel::db::Values::new()
                 .set("graph", lost.clone())

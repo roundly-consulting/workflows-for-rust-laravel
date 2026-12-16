@@ -110,7 +110,11 @@ async fn run(key: &str, field: &str, value: Value) -> laravel::Result<(Gadget, I
     published(key, write(field, json!(null)), None, Some("gadget")).await?;
     let definition = workflows().await.definition(key, None).model().await?;
     laravel::db::table("workflow_versions")
-        .filter(laravel::db::col("id").eq(definition.current_version_id.unwrap_or_default()))
+        .filter(
+            laravel::db::col("id").eq(definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id)),
+        )
         .update(laravel::db::Values::new().set("graph", write(field, value)))
         .await?;
     let gadget = create!(Gadget {}).await?;

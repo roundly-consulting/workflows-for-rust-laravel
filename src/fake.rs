@@ -1060,7 +1060,7 @@ mod stand_in {
         description: Option<&str>,
     ) -> WorkflowDefinition {
         WorkflowDefinition {
-            id: crate::keys::WorkflowId::default(),
+            id: crate::keys::unsaved_id(),
             key: key.to_owned(),
             name: name.unwrap_or(key).to_owned(),
             description: description.map(str::to_owned),
@@ -1081,7 +1081,7 @@ mod stand_in {
     /// An unsaved copy of a stored definition: nothing changed.
     pub(super) fn of(definition: WorkflowDefinition) -> WorkflowDefinition {
         WorkflowDefinition {
-            id: crate::keys::WorkflowId::default(),
+            id: crate::keys::unsaved_id(),
             ..definition
         }
     }
@@ -1092,8 +1092,8 @@ mod stand_in {
             .cloned()
             .unwrap_or_else(|| Value::Array(Vec::new()));
         WorkflowVersion {
-            id: crate::keys::WorkflowId::default(),
-            definition_id: crate::keys::WorkflowId::default(),
+            id: crate::keys::unsaved_id(),
+            definition_id: crate::keys::unsaved_id(),
             number: 0,
             status: VersionStatus::Draft,
             schema_version: crate::graph::SCHEMA.to_owned(),

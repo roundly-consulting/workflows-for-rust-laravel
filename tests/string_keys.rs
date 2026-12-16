@@ -221,7 +221,7 @@ fn assert_id(id: WorkflowId) {
     let text = id.to_string();
     match primary_key_type() {
         "uuid" => assert_eq!((text.len(), text.to_lowercase()), (36, text.clone()), "{text}"),
-        "ulid" => assert_eq!((text.len(), text.to_uppercase()), (26, text.clone()), "{text}"),
+        "ulid" => assert_eq!((text.len(), text.to_lowercase()), (26, text.clone()), "{text}"),
         _ => assert!(text.parse::<i64>().is_ok_and(|id| id > 0), "{text}"),
     }
 }
@@ -481,18 +481,12 @@ async fn a_reference_of_another_key_type_is_refused(app: Application) -> laravel
     Ok(())
 }
 
-/// The run of a walk over lower-case ULIDs (PHP's `HasUlids` stores them so): it never repeats a
-/// page forever. SQLite compares text byte by byte, so the cursor can't move and the walk stops
-/// with an error; PostgreSQL's default (`en_US`) collation orders the cases together, so the walk
-/// may move on and finish.
-fn assert_stopped<T: std::fmt::Debug>(
-    walked: Result<workflows_for_rust_laravel::Result<T>, tokio::time::error::Elapsed>,
-) {
-    let on_sqlite = std::env::var("DB_CONNECTION").map_or(true, |connection| connection == "sqlite");
-    match walked {
-        Ok(Err(error)) => assert!(error.to_string().contains("did not move past"), "{error}"),
-        Ok(Ok(_)) if !on_sqlite => {}
-        other => panic!("the walk must stop with an error, got {other:?}"),
+/// The result of a walk over lower-case ULIDs (PHP's `HasUlids` stores them so), within 30 seconds:
+/// keys are bound lower case, so the cursor moves past every page.
+fn walked<T: std::fmt::Debug>(walk: Result<workflows_for_rust_laravel::Result<T>, tokio::time::error::Elapsed>) -> T {
+    match walk {
+        Ok(Ok(result)) => result,
+        other => panic!("the walk must finish, got {other:?}"),
     }
 }
 
@@ -515,7 +509,7 @@ async fn lower_case_instances(definition: &WorkflowDefinition, owner: OwnerKey, 
 }
 
 #[laravel::test(app = keyed)]
-async fn the_owner_export_stops_on_lower_case_instance_ids(app: Application) -> laravel::Result<()> {
+async fn the_owner_export_walks_lower_case_instance_ids(app: Application) -> laravel::Result<()> {
     if primary_key_type() != "ulid" || split_approvals() {
         return Ok(());
     }
@@ -530,12 +524,13 @@ async fn the_owner_export_stops_on_lower_case_instance_ids(app: Application) -> 
     // Two pages of runs (200 each): the second must start past the first.
     lower_case_instances(&definition, acme.id, 400).await?;
     let walk = async { workflows().await.owners().export(ModelRef::of(&acme)).await };
-    assert_stopped(tokio::time::timeout(std::time::Duration::from_secs(30), walk).await);
+    let export = walked(tokio::time::timeout(std::time::Duration::from_secs(30), walk).await);
+    assert_eq!(export.runs.len(), 400);
     Ok(())
 }
 
 #[laravel::test(app = keyed)]
-async fn pruning_stops_on_lower_case_instance_ids(app: Application) -> laravel::Result<()> {
+async fn pruning_walks_lower_case_instance_ids(app: Application) -> laravel::Result<()> {
     if primary_key_type() != "ulid" || split_approvals() {
         return Ok(());
     }
@@ -547,19 +542,16 @@ async fn pruning_stops_on_lower_case_instance_ids(app: Application) -> laravel::
         .definition("flow", Some(ModelRef::of(&acme)))
         .model()
         .await?;
-    // A full batch (500) whose upper-case binds match no stored row on any database.
-    lower_case_instances(&definition, acme.id, 500).await?;
+    // A full batch (500) and one more: each is found by its lower-case bind and deleted.
+    lower_case_instances(&definition, acme.id, 501).await?;
     let prune = async { workflows().await.prune().await };
-    let pruned = tokio::time::timeout(std::time::Duration::from_secs(30), prune).await;
-    match pruned {
-        Ok(Err(error)) => assert!(error.to_string().contains("did not move past"), "{error}"),
-        other => panic!("pruning must stop with an error, got {other:?}"),
-    }
+    let report = walked(tokio::time::timeout(std::time::Duration::from_secs(30), prune).await);
+    assert_eq!(report.instances, 501);
     Ok(())
 }
 
 #[laravel::test(app = keyed)]
-async fn a_schedule_walk_stops_on_lower_case_subject_keys(app: Application) -> laravel::Result<()> {
+async fn a_schedule_walk_reads_lower_case_subject_keys(app: Application) -> laravel::Result<()> {
     if subject_key_type() != "ulid" || split_approvals() {
         return Ok(());
     }
@@ -590,6 +582,6 @@ async fn a_schedule_walk_stops_on_lower_case_subject_keys(app: Application) -> l
     .await?;
     app.travel_to("2027-01-04T09:00:00Z".parse::<Timestamp>()?);
     let wake = async { workflows().await.wake(None).await };
-    assert_stopped(tokio::time::timeout(std::time::Duration::from_secs(30), wake).await);
+    walked(tokio::time::timeout(std::time::Duration::from_secs(30), wake).await);
     Ok(())
 }

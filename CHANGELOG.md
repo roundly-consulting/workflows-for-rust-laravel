@@ -42,6 +42,13 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`. With the
   approvals, lifecycle and teams bridges on 0.3, their host models (`GivesApprovals`,
   `LifecycleSubject`, `HasTeams`) also implement the toolkit's `SoftDeletable`.
+- ULID keys (`ulid-keys`, `ulid-owner-keys`, `ulid-subject-keys`, `ulid-ids`) are the toolkit's
+  `LowerUlid` (re-exported as `workflows_for_rust_laravel::LowerUlid`): stored, bound and printed lower
+  case, as PHP's `HasUlids` stores them, so rows a PHP app wrote are found, paged and pruned. Either case
+  is still read; mixed case is refused. `LowerUlid` has no `Default`: `unsaved_id()` is the id of a row
+  the fake hands back unsaved (`0`, the nil UUID or the all-zero ULID). Tables with upper-case ULIDs
+  from an earlier build need a one-time `update … set id = lower(id)` (and the key columns pointing at
+  them).
 - `{relative}` business units without their own `calendar` count on the graph's `settings.calendar` again (owner Q21), reverting the temporary `weekdays` choice of the wave 6c review (A25); PHP follows. `for_each` schedule filters now pass the version's calendar too.
 
 ### Fixed (dual review before the first release)

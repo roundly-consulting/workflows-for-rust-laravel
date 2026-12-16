@@ -187,7 +187,7 @@ async fn claim_resume(
     wait: Option<WorkflowId>,
     kind: SignalKind,
 ) -> laravel::Result<Option<Claimed>> {
-    db::transaction(async |_| {
+    Box::pin(db::transaction(async |_| {
         let (instance, run) = lock(instance, run).await?;
         let wait = match wait {
             Some(id) => {
@@ -308,7 +308,7 @@ async fn claim_resume(
             token,
             signal: Some(signal),
         }))
-    })
+    }))
     .await
 }
 

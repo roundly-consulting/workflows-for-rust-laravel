@@ -48,8 +48,8 @@ impl Prune {
                 .limit(500)
                 .pluck(WorkflowInstance::id)
                 .await?;
-            // A batch that reads the same keys again deleted nothing (a lower-case ULID never
-            // matches its upper-case bind): it would repeat forever.
+            // A batch that reads the same keys again deleted nothing (a key whose spelling never
+            // matches its bind, such as an upper-case ULID): it would repeat forever.
             if !batch.is_empty() && batch == previous {
                 crate::keys::advanced("workflow_instances", batch.last(), batch.last())?;
             }

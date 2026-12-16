@@ -107,7 +107,11 @@ async fn sync(path: &Path, publish: bool, dry_run: bool) -> laravel::Result<Sync
 async fn current_graph(key: &str) -> laravel::Result<Option<Value>> {
     let definition = workflows().await.definition(key, None).model().await?;
     Ok(WorkflowVersion::query()
-        .filter(WorkflowVersion::id.eq(definition.current_version_id.unwrap_or_default()))
+        .filter(
+            WorkflowVersion::id.eq(definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id)),
+        )
         .first()
         .await?
         .map(|version| version.graph))

@@ -88,7 +88,11 @@ async fn dry_runs_through_the_data_builder(app: Application) -> laravel::Result<
     let doc = document(None).await?;
     let graph = common::simple();
     let data = DryRunData::new(definition.clone(), graph.clone())
-        .version(definition.current_version_id.unwrap_or_default())
+        .version(
+            definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id),
+        )
         .subject(&doc)
         .input(Map::new())
         .event("doc.signed", Map::new())

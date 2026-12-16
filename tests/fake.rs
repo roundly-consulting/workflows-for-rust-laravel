@@ -281,7 +281,7 @@ async fn returns_unsaved_stand_ins_and_names_keys_in_failures(app: Application) 
         .definitions()
         .create("onboarding", "Onboarding", None, None)
         .await?;
-    assert_eq!(created.id, workflows_for_rust_laravel::WorkflowId::default());
+    assert_eq!(created.id, workflows_for_rust_laravel::unsaved_id());
     assert_eq!(created.key, "onboarding");
     let created = workflows
         .definitions()
@@ -372,14 +372,14 @@ async fn runs_the_real_action_under_passthrough(app: Application) -> laravel::Re
     fake.passthrough(true);
     let workflows = workflows().await;
     let definition = workflows.definitions().create("flow", "Flow", None, None).await?;
-    assert_ne!(definition.id, workflows_for_rust_laravel::WorkflowId::default());
+    assert_ne!(definition.id, workflows_for_rust_laravel::unsaved_id());
     assert_ne!(
         workflows
             .definition("flow", None)
             .edit(common::simple(), None)
             .await?
             .id,
-        workflows_for_rust_laravel::WorkflowId::default()
+        workflows_for_rust_laravel::unsaved_id()
     );
     assert_eq!(workflows.definition("flow", None).publish(None).await?.number, 1);
     let instance = workflows.start("flow").dispatch().await?.instance;

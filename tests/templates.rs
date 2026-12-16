@@ -242,7 +242,11 @@ async fn carries_review_flags_as_review_flag_values(app: Application) -> laravel
 async fn current(key: &str) -> laravel::Result<WorkflowVersion> {
     let definition = workflows().await.definition(key, None).model().await?;
     Ok(WorkflowVersion::query()
-        .filter(WorkflowVersion::id.eq(definition.current_version_id.unwrap_or_default()))
+        .filter(
+            WorkflowVersion::id.eq(definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id)),
+        )
         .first()
         .await?
         .expect("version"))

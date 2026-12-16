@@ -293,7 +293,7 @@ async fn the_fake_records_operations_and_passes_models_through(app: Application)
         .definitions()
         .create("flow", "Flow", Some("document".into()), None)
         .await?;
-    assert_eq!(stand_in.id, workflows_for_rust_laravel::WorkflowId::default());
+    assert_eq!(stand_in.id, workflows_for_rust_laravel::unsaved_id());
     workflows.definition("flow", None).edit(common::simple(), None).await?;
     workflows.definition("flow", None).publish(None).await?;
     assert_eq!(workflows.definition("flow", None).versions().await?.len(), 1);

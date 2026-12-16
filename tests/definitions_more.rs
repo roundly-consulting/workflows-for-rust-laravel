@@ -197,7 +197,11 @@ async fn keeps_a_published_version_immutable(app: Application) -> laravel::Resul
     freeze(&app);
     let definition = published("flow", simple("x"), None, Some("document")).await?;
     let mut version = WorkflowVersion::query()
-        .filter(WorkflowVersion::id.eq(definition.current_version_id.unwrap_or_default()))
+        .filter(
+            WorkflowVersion::id.eq(definition
+                .current_version_id
+                .unwrap_or_else(workflows_for_rust_laravel::unsaved_id)),
+        )
         .first()
         .await?
         .expect("version");
