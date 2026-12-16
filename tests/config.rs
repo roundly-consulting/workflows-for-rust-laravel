@@ -168,6 +168,9 @@ fn reads_the_derived_settings() {
     // ships without the links.
     config.app_timezone = "US/Eastern".to_owned();
     assert_eq!(config.default_timezone(), "US/Eastern");
+    // Another spelling PHP's `new DateTimeZone` takes passes through as given, as in PHP.
+    config.app_timezone = "europe/prague".to_owned();
+    assert_eq!(config.default_timezone(), "europe/prague");
     config.app_timezone = "Europe/Prague".to_owned();
     config.timezone = Some(" Europe/Bratislava ".to_owned());
     assert_eq!(config.default_timezone(), "Europe/Bratislava");

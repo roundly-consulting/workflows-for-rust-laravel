@@ -54,10 +54,17 @@ pub fn iso_in(instant: Timestamp, zone: &TimeZone) -> String {
 
 /// The zone of a name PHP accepts (`DateTimeZone::listIdentifiers(ALL_WITH_BC)`, links such as
 /// `US/Eastern` included), UTC when unknown. Read from the bundled IANA database when the host's
-/// lacks it, so a link never computes as UTC on a host without them.
+/// lacks it, so a link never computes as UTC on a host without them. Another spelling of a known
+/// name (`europe/prague`) still resolves, as PHP's `new DateTimeZone` ignores case.
 #[must_use]
 pub fn zone(name: &str) -> TimeZone {
-    timezone::get_with_bc(name).unwrap_or(TimeZone::UTC)
+    resolve(name).unwrap_or(TimeZone::UTC)
+}
+
+/// The zone `name` resolves to, as PHP's `new DateTimeZone`: PHP's list first (bundled fallback),
+/// then any spelling the tz database knows.
+pub(crate) fn resolve(name: &str) -> Option<TimeZone> {
+    timezone::get_with_bc(name).or_else(|| TimeZone::get(name).ok())
 }
 
 /// Whether `name` is an IANA zone PHP accepts: `UTC` or a canonical name, exactly as listed

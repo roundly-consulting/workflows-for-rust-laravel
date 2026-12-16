@@ -53,7 +53,8 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
   `listIdentifiers(ALL)`, for `WORKFLOWS_TIMEZONE` and graph timezones, as before) instead of the crate's
   own list, and never read only from the host's tz database: an `APP_TIMEZONE` link such as
   `US/Eastern` computes in its zone on a host without the links (Ubuntu) instead of as UTC. An
-  `APP_TIMEZONE` spelled in another case (`europe/prague`) now counts as UTC.
+  `APP_TIMEZONE` spelled in another case (`europe/prague`) still resolves, as PHP's `new DateTimeZone`
+  ignores case.
 - ULID keys (`ulid-keys`, `ulid-owner-keys`, `ulid-subject-keys`, `ulid-ids`) are the toolkit's
   `LowerUlid` (re-exported as `workflows_for_rust_laravel::LowerUlid`): stored, bound and printed lower
   case, as PHP's `HasUlids` stores them, so rows a PHP app wrote are found, paged and pruned. Either case

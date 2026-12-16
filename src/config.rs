@@ -220,7 +220,7 @@ impl WorkflowsConfig {
             return zone.to_owned();
         }
         let app = self.app_timezone.trim();
-        if package_toolkit_for_rust_laravel::timezone::get_with_bc(app).is_some() {
+        if crate::time::resolve(app).is_some() {
             app.to_owned()
         } else {
             "UTC".to_owned()
