@@ -213,14 +213,14 @@ impl WorkflowsConfig {
     }
 
     /// The default version timezone: `WORKFLOWS_TIMEZONE`, else the app's zone (`APP_TIMEZONE`,
-    /// PHP's `app.timezone`), else UTC when that names no zone.
+    /// PHP's `app.timezone`, any name of PHP's `ALL_WITH_BC` list), else UTC when that names no zone.
     #[must_use]
     pub fn default_timezone(&self) -> String {
         if let Some(zone) = self.timezone.as_deref().map(str::trim).filter(|zone| !zone.is_empty()) {
             return zone.to_owned();
         }
         let app = self.app_timezone.trim();
-        if !app.is_empty() && laravel::time::tz::TimeZone::get(app).is_ok() {
+        if package_toolkit_for_rust_laravel::timezone::get_with_bc(app).is_some() {
             app.to_owned()
         } else {
             "UTC".to_owned()

@@ -164,6 +164,10 @@ fn reads_the_derived_settings() {
     assert_eq!(config.default_timezone(), "UTC");
     config.app_timezone = String::new();
     assert_eq!(config.default_timezone(), "UTC");
+    // A backward-compatible link PHP accepts (`ALL_WITH_BC`), on every host: Ubuntu's tz database
+    // ships without the links.
+    config.app_timezone = "US/Eastern".to_owned();
+    assert_eq!(config.default_timezone(), "US/Eastern");
     config.app_timezone = "Europe/Prague".to_owned();
     config.timezone = Some(" Europe/Bratislava ".to_owned());
     assert_eq!(config.default_timezone(), "Europe/Bratislava");
@@ -179,4 +183,20 @@ fn reads_the_derived_settings() {
     assert_eq!(config.starts_per_minute(), Some(60));
     // Outside an app: the defaults, never a panic.
     assert_eq!(WorkflowsConfig::current().starts_per_minute(), Some(60));
+}
+
+/// Q38: a zone name resolves through PHP's lists and the bundled IANA database, never only the
+/// host's: `US/Eastern` computes in New York, not UTC, on a host without the links.
+#[test]
+fn a_linked_zone_resolves_on_every_host() {
+    let instant: laravel::time::Timestamp = "2026-01-15T12:00:00Z".parse().expect("instant");
+    let offset = |name: &str| {
+        instant
+            .to_zoned_datetime(workflows_for_rust_laravel::time::zone(name))
+            .offset()
+            .seconds()
+    };
+    assert_eq!(offset("US/Eastern"), -5 * 3600);
+    assert_eq!(offset("Europe/Bratislava"), 3600);
+    assert_eq!(offset("Mars/Base"), 0);
 }

@@ -41,7 +41,6 @@ pub mod templates;
 pub mod testing;
 pub mod time;
 pub mod values;
-mod zones;
 
 #[cfg(feature = "webhooks")]
 pub use bridges::webhooks::WebhooksDeliverer;
