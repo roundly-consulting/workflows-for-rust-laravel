@@ -4,6 +4,18 @@ All notable changes to `workflows-for-rust-laravel` are documented in this file.
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Builds on Laravel Rust 0.4 (`laravel-rust = "0.4"`) and the 0.2 roundly crates.
+- **Breaking:** `UserKey`, `OwnerKey`, `SubjectKey` and `WorkflowId` in ULID builds (`ulid-keys`,
+  `ulid-owner-keys`, `ulid-subject-keys`, `ulid-ids`) are `laravel::str::Ulid` instead of the
+  toolkit's removed `LowerUlid`, and the `workflows_for_rust_laravel::LowerUlid` re-export is gone.
+  Keys still bind, store and print lower case; mixed-case spellings are still refused.
+- Instance ulids, webhook ids and claim/resume tokens are still written upper case, as PHP's
+  `(string) Str::ulid()` writes them, although Laravel Rust 0.4's ULID prints lower case.
+
 ## 0.1.0 - 2026-12-16
 
 ### Added

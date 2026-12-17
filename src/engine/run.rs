@@ -109,7 +109,7 @@ async fn claim_run(instance: WorkflowId, run: WorkflowId) -> laravel::Result<Opt
         if run.scheduled_for.is_some_and(|scheduled| scheduled > now) {
             return Ok(None);
         }
-        let token = laravel::str::ulid().to_string();
+        let token = crate::support::ulid_text();
         update!(run {
             status: StepRunStatus::Running,
             claim_token: Some(token.clone()),
@@ -287,7 +287,7 @@ async fn claim_resume(
                 wait_id: Some(wait.id),
             };
         }
-        let token = laravel::str::ulid().to_string();
+        let token = crate::support::ulid_text();
         update!(run {
             status: StepRunStatus::Running,
             resume_signal: Some(signal.to_value()),

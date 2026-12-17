@@ -425,7 +425,7 @@ async fn create(
         .as_ref()
         .map(|parent| parent.root_instance_id.unwrap_or(parent.id));
     Ok(create!(WorkflowInstance {
-        ulid: laravel::str::ulid().to_string(),
+        ulid: crate::support::ulid_text(),
         definition_id: definition.id,
         version_id: version.id,
         owner_type: owner.map(|owner| owner.kind.clone()),

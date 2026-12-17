@@ -21,6 +21,13 @@ pub(crate) fn closest<'a>(needle: &str, known: impl IntoIterator<Item = &'a str>
     best.map(ToOwned::to_owned)
 }
 
+/// A fresh ULID as PHP's `(string) Str::ulid()` prints it: upper case. Instance ulids, webhook ids
+/// and claim tokens are stored that way, as the PHP twin stores them (Laravel Rust 0.4's
+/// `laravel::str::Ulid` prints lower case).
+pub(crate) fn ulid_text() -> String {
+    laravel::str::ulid().to_string().to_ascii_uppercase()
+}
+
 fn levenshtein(a: &str, b: &str) -> usize {
     let a = a.as_bytes();
     let b = b.as_bytes();

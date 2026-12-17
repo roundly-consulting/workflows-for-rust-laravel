@@ -14,7 +14,6 @@
 //!   every column pointing at them. The `uuid-ids` / `ulid-ids` feature; [`WorkflowId`].
 
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
-pub use package_toolkit_for_rust_laravel::ulid::LowerUlid;
 
 #[cfg(all(feature = "ulid-keys", feature = "uuid-keys"))]
 compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both");
@@ -51,7 +50,7 @@ compile_error!(
 );
 
 /// A key type the package stores host or own keys as: `i64`, [`Uuid`](laravel::str::Uuid) or
-/// [`LowerUlid`]. Each reads only its canonical spellings, so one row never answers to many: an
+/// [`Ulid`](laravel::str::Ulid). Each reads only its canonical spellings, so one row never answers to many: an
 /// integer as `5` or `"5"` (never `"05"`, `"+5"` or `" 5"`), a UUID lowercase and hyphenated, a
 /// ULID in one case (PHP's `HasUlids` stores lower case, `Str::ulid()` prints upper case, and
 /// `Str::isUlid` takes both). A ULID is stored, bound and printed lower case, as PHP stores it.
@@ -83,15 +82,15 @@ impl WorkflowKey for laravel::str::Uuid {
     }
 }
 
-impl WorkflowKey for LowerUlid {
+impl WorkflowKey for laravel::str::Ulid {
     const KEY_TYPE: &'static str = "ulid";
 
     fn from_ref(key: &RefKey) -> Option<Self> {
         let RefKey::String(text) = key else {
             return None;
         };
-        // Either case, mixed case refused.
-        text.parse().ok()
+        // Either case, mixed case refused (`Ulid`'s own `FromStr` reads mixed case).
+        package_toolkit_for_rust_laravel::ulid::parse_one_case(text)
     }
 }
 
@@ -101,7 +100,7 @@ impl WorkflowKey for LowerUlid {
 pub type UserKey = i64;
 /// A user's key (the `ulid-keys` feature).
 #[cfg(feature = "ulid-keys")]
-pub type UserKey = LowerUlid;
+pub type UserKey = laravel::str::Ulid;
 /// A user's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type UserKey = laravel::str::Uuid;
@@ -112,7 +111,7 @@ pub type UserKey = laravel::str::Uuid;
 pub type OwnerKey = UserKey;
 /// An owner's key (the `ulid-owner-keys` feature).
 #[cfg(feature = "ulid-owner-keys")]
-pub type OwnerKey = LowerUlid;
+pub type OwnerKey = laravel::str::Ulid;
 /// An owner's key (the `uuid-owner-keys` feature).
 #[cfg(feature = "uuid-owner-keys")]
 pub type OwnerKey = laravel::str::Uuid;
@@ -123,7 +122,7 @@ pub type OwnerKey = laravel::str::Uuid;
 pub type SubjectKey = UserKey;
 /// A subject's key (the `ulid-subject-keys` feature).
 #[cfg(feature = "ulid-subject-keys")]
-pub type SubjectKey = LowerUlid;
+pub type SubjectKey = laravel::str::Ulid;
 /// A subject's key (the `uuid-subject-keys` feature).
 #[cfg(feature = "uuid-subject-keys")]
 pub type SubjectKey = laravel::str::Uuid;
@@ -135,7 +134,7 @@ pub type SubjectKey = laravel::str::Uuid;
 pub type WorkflowId = i64;
 /// The key of the package's own rows (the `ulid-ids` feature).
 #[cfg(feature = "ulid-ids")]
-pub type WorkflowId = LowerUlid;
+pub type WorkflowId = laravel::str::Ulid;
 /// The key of the package's own rows (the `uuid-ids` feature).
 #[cfg(feature = "uuid-ids")]
 pub type WorkflowId = laravel::str::Uuid;
@@ -154,7 +153,7 @@ pub fn unsaved_id() -> WorkflowId {
     }
     #[cfg(feature = "ulid-ids")]
     {
-        LowerUlid::from(laravel::str::Ulid::from(0_u128))
+        package_toolkit_for_rust_laravel::ulid::nil()
     }
 }
 
@@ -281,7 +280,7 @@ fn next_id() -> WorkflowId {
     static LAST: std::sync::Mutex<Option<WorkflowId>> = std::sync::Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     #[cfg(feature = "ulid-ids")]
-    let fresh = LowerUlid::generate();
+    let fresh = laravel::str::ulid();
     #[cfg(feature = "uuid-ids")]
     let fresh = laravel::str::uuid7();
     let next = match *last {
@@ -295,7 +294,7 @@ fn next_id() -> WorkflowId {
 /// The ULID right after `id` (`None` past the millisecond's last one).
 #[cfg(feature = "ulid-ids")]
 fn after(id: WorkflowId) -> Option<WorkflowId> {
-    id.ulid().increment().map(LowerUlid::from)
+    ::ulid::Ulid::from(id).increment().ok().map(laravel::str::Ulid::from)
 }
 
 /// The version 7 UUID right after `id`, counting up its random bits (`None` past the
@@ -388,17 +387,20 @@ mod tests {
     #[test]
     fn ulid_keys_take_one_case_and_print_lower_case() {
         let spelled = "01HZY3M5Q8V2N4K6R9T0W1X2Y3";
-        let upper = LowerUlid::from_ref(&RefKey::String(spelled.into()));
+        let upper = laravel::str::Ulid::from_ref(&RefKey::String(spelled.into()));
         assert_eq!(
             upper.map(|id| id.to_string()).as_deref(),
             Some("01hzy3m5q8v2n4k6r9t0w1x2y3")
         );
-        assert_eq!(LowerUlid::from_ref(&RefKey::String(spelled.to_lowercase())), upper);
         assert_eq!(
-            LowerUlid::from_ref(&RefKey::String("01HZY3M5Q8V2N4K6R9T0w1x2y3".into())),
+            laravel::str::Ulid::from_ref(&RefKey::String(spelled.to_lowercase())),
+            upper
+        );
+        assert_eq!(
+            laravel::str::Ulid::from_ref(&RefKey::String("01HZY3M5Q8V2N4K6R9T0w1x2y3".into())),
             None
         );
-        assert_eq!(LowerUlid::from_ref(&RefKey::Int(5)), None);
+        assert_eq!(laravel::str::Ulid::from_ref(&RefKey::Int(5)), None);
     }
 
     #[test]

@@ -114,7 +114,7 @@ async fn redeliver_events(now: Timestamp, stale: Timestamp, batch: u64) -> Resul
             .filter(WorkflowWait::id.eq(wait.id))
             .filter(WorkflowWait::status.eq(WaitStatus::Claimed))
             .filter(WorkflowWait::claim_token.eq(wait.claim_token.clone().unwrap_or_default())) {
-            claim_token: Some(laravel::str::ulid().to_string()),
+            claim_token: Some(crate::support::ulid_text()),
             claimed_at: Some(now),
             updated_at: Some(now),
         })

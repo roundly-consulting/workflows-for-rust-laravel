@@ -28,7 +28,7 @@ published. Same tables, graph format and rules as its PHP twin,
 
 ## Installation
 
-Requires Rust 1.99, Laravel Rust 0.3 and a MySQL or PostgreSQL database.
+Requires Rust 1.99, Laravel Rust 0.4 and a MySQL or PostgreSQL database.
 
 ```bash
 cargo add workflows-for-rust-laravel
@@ -40,8 +40,8 @@ your app adds the approvals provider before the workflows one:
 
 ```toml
 [dependencies]
-workflows-for-rust-laravel = { version = "0.1", features = ["approvals"] }
-approvals-for-rust-laravel = "0.1"
+workflows-for-rust-laravel = { version = "0.2", features = ["approvals"] }
+approvals-for-rust-laravel = "0.2"
 ```
 
 Users, owners and subjects keyed by UUID or ULID take the `uuid-keys` / `ulid-keys` feature
@@ -50,7 +50,7 @@ opening-hours, webhooks, notifications and lifecycle bridges); the package's own
 take `uuid-ids` / `ulid-ids` (`WORKFLOWS_PRIMARY_KEY_TYPE`):
 
 ```toml
-workflows-for-rust-laravel = { version = "0.1", features = ["uuid-keys", "uuid-ids"] }
+workflows-for-rust-laravel = { version = "0.2", features = ["uuid-keys", "uuid-ids"] }
 ```
 
 The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and

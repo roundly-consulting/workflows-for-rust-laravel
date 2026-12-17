@@ -45,7 +45,7 @@ pub(crate) async fn send(
         if !matches_payload(&wait, &payload).await? {
             continue;
         }
-        let token = laravel::str::ulid().to_string();
+        let token = crate::support::ulid_text();
         let now = Some(crate::time::now());
         let claimed = update!(WorkflowWait::query()
             .filter(WorkflowWait::id.eq(wait.id))

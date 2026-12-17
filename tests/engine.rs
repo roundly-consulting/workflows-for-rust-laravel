@@ -79,6 +79,18 @@ async fn a_manual_workflow_runs_to_its_end(app: Application) -> laravel::Result<
     Ok(())
 }
 
+// PHP stores `(string) Str::ulid()`: upper case. Laravel Rust 0.4's `Ulid` prints lower case.
+#[laravel::test(app = common::create)]
+async fn instance_ulids_are_stored_upper_case_like_php(app: Application) -> laravel::Result<()> {
+    freeze(&app);
+    published("flow", common::simple(), None, Some("document")).await?;
+    let instance = common::start("flow", &document(None).await?).await?;
+    let upper = |text: &str| text.len() == 26 && text == text.to_ascii_uppercase();
+    assert!(upper(&instance.ulid), "{}", instance.ulid);
+    assert!(upper(&fresh(&instance).await?.ulid));
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn an_idempotency_key_starts_once(app: Application) -> laravel::Result<()> {
     freeze(&app);

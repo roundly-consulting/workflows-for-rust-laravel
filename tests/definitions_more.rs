@@ -358,6 +358,13 @@ async fn rotates_the_webhook_address(app: Application) -> laravel::Result<()> {
     assert!(before.is_some());
     assert!(after.is_some());
     assert_ne!(before, after);
+    // PHP's `(string) Str::ulid()`: upper case.
+    assert!(
+        after
+            .as_deref()
+            .is_some_and(|id| id.len() == 26 && id == id.to_ascii_uppercase()),
+        "{after:?}"
+    );
     Ok(())
 }
 

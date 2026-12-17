@@ -148,7 +148,7 @@ async fn claim_waits(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let token = laravel::str::ulid().to_string();
+    let token = crate::support::ulid_text();
     update!(WorkflowWait::query()
         .filter(WorkflowWait::id.is_in(ids))
         .filter(WorkflowWait::status.eq(WaitStatus::Pending)) {
@@ -188,7 +188,7 @@ async fn claim_escalations(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let token = laravel::str::ulid().to_string();
+    let token = crate::support::ulid_text();
     update!(WorkflowEscalation::query()
         .filter(WorkflowEscalation::id.is_in(ids))
         .filter(WorkflowEscalation::status.eq(EscalationStatus::Pending)) {

@@ -111,7 +111,7 @@ impl StepRunFactory {
             visit: 1_i64,
             attempt: 1_i64,
             status: StepRunStatus::Queued,
-            idempotency_key: format!("wf:{}:end:1", laravel::str::ulid().to_string().to_lowercase()),
+            idempotency_key: format!("wf:{}:end:1", laravel::str::ulid()),
             created_at: Some(now),
             updated_at: Some(now),
         })

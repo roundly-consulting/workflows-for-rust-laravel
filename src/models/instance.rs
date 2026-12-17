@@ -180,7 +180,7 @@ impl WorkflowInstanceFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<WorkflowInstance> {
         let now = crate::time::now();
         create!(WorkflowInstance {
-            ulid: laravel::str::ulid().to_string(),
+            ulid: crate::support::ulid_text(),
             definition: WorkflowDefinition::factory(),
             version: WorkflowVersion::factory(),
             trigger_type: TriggerType::Manual,

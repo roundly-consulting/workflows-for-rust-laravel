@@ -240,7 +240,7 @@ impl PublishVersion {
             })
             .await?;
             let webhook = if draft.trigger_type == TriggerType::Webhook && locked.webhook_id.is_none() {
-                Some(laravel::str::ulid().to_string())
+                Some(crate::support::ulid_text())
             } else {
                 locked.webhook_id.clone()
             };
@@ -444,7 +444,7 @@ impl RotateWebhook {
     pub async fn execute(&self, definition: &WorkflowDefinition) -> Result<WorkflowDefinition> {
         let mut definition = definition.clone();
         update!(definition {
-            webhook_id: Some(laravel::str::ulid().to_string())
+            webhook_id: Some(crate::support::ulid_text())
         })
         .await?;
         Ok(definition)

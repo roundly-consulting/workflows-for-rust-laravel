@@ -566,7 +566,7 @@ async fn instance(
         .map(|subject| subject.reference())
         .filter(|_| data.subject.is_some());
     Ok(create!(WorkflowInstance {
-        ulid: laravel::str::ulid().to_string(),
+        ulid: crate::support::ulid_text(),
         definition_id: data.definition.id,
         version_id: version.id,
         owner_type: owner.map(|owner| owner.kind.clone()),

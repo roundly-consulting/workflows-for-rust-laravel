@@ -93,8 +93,9 @@ impl ImportTemplate {
         let mut data = CreateDefinitionData::new(key, template.name.clone()).owner(owner);
         data.subject_type.clone_from(&template.subject_type);
         data.description.clone_from(&template.description);
-        // One transaction: a failing draft fill leaves no empty definition holding the key.
-        let (definition, version) = laravel::db::transaction(async |_| {
+        // One transaction: a failing draft fill leaves no empty definition holding the key. Boxed:
+        // the future outgrows clippy's `large_futures` in string-key builds.
+        let (definition, version) = Box::pin(laravel::db::transaction(async |_| {
             let definition = CreateDefinition::new().execute(data.clone()).await?;
             let Some(mut version) = drafts::find(&definition).await? else {
                 return Err(WorkflowsError::InvalidTemplate {
@@ -104,7 +105,7 @@ impl ImportTemplate {
             };
             drafts::refill(&mut version, &cleared.graph, drafts::stored_flags(&cleared.flags)).await?;
             Ok((definition, version))
-        })
+        }))
         .await
         .map_err(WorkflowsError::lift)?;
         Ok(ImportResult {

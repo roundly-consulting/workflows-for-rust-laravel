@@ -1,6 +1,6 @@
 [package]
 name = "workflows-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Durable, versioned workflows for Laravel Rust: JSON graphs run step by step on queues, with triggers, conditions, approvals, waits, business-time delays, escalations, retries, dry runs and templates."
@@ -76,41 +76,43 @@ ulid-subject-keys = [
 ## (`WORKFLOWS_PRIMARY_KEY_TYPE=uuid`) instead of auto-incrementing integers.
 uuid-ids = []
 ## The package's own ids as ULIDs (`WORKFLOWS_PRIMARY_KEY_TYPE=ulid`).
-ulid-ids = []
+ulid-ids = ["dep:ulid"]
 
 [package.metadata.docs.rs]
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
-crypto-for-rust-laravel = { version = "0.1" }
-approvals-for-rust-laravel = { version = "0.1", optional = true }
-forms-for-rust-laravel = { version = "0.1", optional = true }
-lifecycle-for-rust-laravel = { version = "0.1", optional = true }
-notifications-for-rust-laravel = { version = "0.1", optional = true }
-opening-hours-for-rust-laravel = { version = "0.1", optional = true }
-teams-for-rust-laravel = { version = "0.1", optional = true }
-webhooks-for-rust-laravel = { version = "0.1", optional = true }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
+crypto-for-rust-laravel = { version = "0.2" }
+approvals-for-rust-laravel = { version = "0.2", optional = true }
+forms-for-rust-laravel = { version = "0.2", optional = true }
+lifecycle-for-rust-laravel = { version = "0.2", optional = true }
+notifications-for-rust-laravel = { version = "0.2", optional = true }
+opening-hours-for-rust-laravel = { version = "0.2", optional = true }
+teams-for-rust-laravel = { version = "0.2", optional = true }
+webhooks-for-rust-laravel = { version = "0.2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 regex = "1"
 tokio = { version = "1", features = ["rt", "time"] }
 tracing = "0.1"
+# `ulid-ids` mints the ULID right after the last one (`increment`); in laravel-rust's tree.
+ulid = { version = "3", default-features = false, optional = true }
 
 [dev-dependencies]
 # The webhooks bridge test boots webhooks with the providers it requires.
-http-client-rate-limits-for-rust-laravel = { version = "0.1" }
+http-client-rate-limits-for-rust-laravel = { version = "0.2" }
 # The forms bridge test boots forms with its media library.
-media-library-for-rust-laravel = { version = "0.1" }
+media-library-for-rust-laravel = { version = "0.2" }
 # The notifications bridge test boots notifications with the options store it requires.
-options-for-rust-laravel = { version = "0.1" }
-safe-fetch-for-rust-laravel = { version = "0.1" }
-sentinel-for-rust-laravel = { version = "0.1" }
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+options-for-rust-laravel = { version = "0.2" }
+safe-fetch-for-rust-laravel = { version = "0.2" }
+sentinel-for-rust-laravel = { version = "0.2" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]
