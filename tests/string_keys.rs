@@ -500,7 +500,8 @@ fn walked<T: std::fmt::Debug>(walk: Result<workflows_for_rust_laravel::Result<T>
 }
 
 /// `count` instances of `definition` owned by `owner`, ended long ago, whose ids (and ULIDs) are
-/// spelled lower case, as PHP's `HasUlids` writes them.
+/// spelled lower case, as PHP's `HasUlids` writes them. `concat` reads the same on every driver
+/// (MySQL's `||` is a logical OR).
 async fn lower_case_instances(definition: &WorkflowDefinition, owner: OwnerKey, count: i64) -> laravel::Result<()> {
     let definition_id = definition.id.to_string();
     let version_id = definition
@@ -509,7 +510,7 @@ async fn lower_case_instances(definition: &WorkflowDefinition, owner: OwnerKey, 
     laravel::db::query!(
         "INSERT INTO workflow_instances (id, ulid, definition_id, version_id, owner_type, owner_id, trigger_type, status, actor_mode, ended_at, created_at, updated_at) \
          WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {count}) \
-         SELECT lower('01HZY3M5Q8V2N4K6R9' || substr(CAST(100000000 + i AS TEXT), 2)), '01HZY3M5Q8V2N4K6R9' || substr(CAST(100000000 + i AS TEXT), 2), \
+         SELECT lower(concat('01HZY3M5Q8V2N4K6R9', substr(concat('', 100000000 + i), 2))), concat('01HZY3M5Q8V2N4K6R9', substr(concat('', 100000000 + i), 2)), \
          {definition_id}, {version_id}, 'key_tenant', {owner}, 'manual', 'completed', 'system', '2000-01-01 00:00:00', '2000-01-01 00:00:00', '2000-01-01 00:00:00' FROM n"
     )
     .statement()

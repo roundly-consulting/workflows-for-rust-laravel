@@ -168,7 +168,43 @@ pub fn provider() -> WorkflowsServiceProvider {
         .step(Arc::new(steps::CreateTaskStep))
 }
 
+pub fn on_mysql() -> bool {
+    std::env::var("DB_CONNECTION").is_ok_and(|connection| connection == "mysql")
+}
+
 pub fn configure_with(provider: WorkflowsServiceProvider) -> ApplicationBuilder {
+    base(provider).refresh_database()
+}
+
+/// The test application on a database of its own (`workflows_<name>`) without the per-test
+/// transaction, for a test that runs DDL: MySQL commits the test's transaction (and its
+/// savepoints) at the first DDL statement. Start the test with [`fresh_for_ddl`]. The other
+/// drivers keep [`configure_with`]'s per-test transaction.
+pub fn configure_for_ddl(name: &str, provider: WorkflowsServiceProvider) -> ApplicationBuilder {
+    if !on_mysql() {
+        return configure_with(provider);
+    }
+    let url = std::env::var("DATABASE_URL").unwrap_or_default();
+    let url = match url.rfind('/') {
+        Some(slash) => format!("{}/workflows_{name}", &url[..slash]),
+        None => url,
+    };
+    base(provider).with_envs([("DATABASE_URL", url)])
+}
+
+/// [`configure_for_ddl`] with the default provider, created.
+pub fn create_for_ddl(name: &str) -> Application {
+    configure_for_ddl(name, provider()).create()
+}
+
+/// A clean schema for a [`configure_for_ddl`] test on MySQL (a no-op elsewhere).
+pub async fn fresh_for_ddl(app: &Application) {
+    if on_mysql() {
+        app.command("migrate:fresh --force").await.assert_successful();
+    }
+}
+
+fn base(provider: WorkflowsServiceProvider) -> ApplicationBuilder {
     testing_for_rust_laravel::app::configure(DIR, provider)
         .with_envs([
             (
@@ -188,7 +224,6 @@ pub fn configure_with(provider: WorkflowsServiceProvider) -> ApplicationBuilder 
             ),
         ])
         .with_migrations(fixture_migrations())
-        .refresh_database()
 }
 
 pub fn configure() -> ApplicationBuilder {
@@ -406,7 +441,18 @@ impl approvals_for_rust_laravel::HasApprovals for Document {}
 /// The test app with the approvals bridge booted.
 #[cfg(feature = "approvals")]
 pub fn create_with_approvals() -> Application {
-    configure()
+    with_approvals(configure())
+}
+
+/// [`create_with_approvals`] on a database of its own on MySQL ([`configure_for_ddl`]).
+#[cfg(feature = "approvals")]
+pub fn create_with_approvals_for_ddl(name: &str) -> Application {
+    with_approvals(configure_for_ddl(name, provider()))
+}
+
+#[cfg(feature = "approvals")]
+fn with_approvals(builder: ApplicationBuilder) -> Application {
+    builder
         .with_providers(|providers| {
             providers.add(
                 approvals_for_rust_laravel::ApprovalsServiceProvider::new()

@@ -208,10 +208,12 @@ async fn wake_survives_a_backlog_larger_than_the_bind_limit(app: Application) ->
     let instance = common::start("flow", &document(None).await?).await?;
     let run = run_of(&instance, "wait").await?;
     let (instance_id, run_id) = (instance.id, run.id);
+    // 200 × 200 rows: MySQL stops a recursive CTE at 1,000 levels.
     laravel::db::query!(
         "INSERT INTO workflow_waits (instance_id, step_run_id, kind, status, due_at, created_at, updated_at) \
-         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40000) \
-         SELECT {instance_id}, {run_id}, 'retry', 'pending', '2099-01-01 00:00:00', '2026-11-04 10:00:00', '2026-11-04 10:00:00' FROM n"
+         WITH RECURSIVE d(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM d WHERE i < 200) \
+         SELECT {instance_id}, {run_id}, 'retry', 'pending', '2099-01-01 00:00:00', '2026-11-04 10:00:00', '2026-11-04 10:00:00' \
+         FROM d AS a CROSS JOIN d AS b"
     )
     .statement()
     .await?;
@@ -655,8 +657,13 @@ async fn a_definition_trashed_meanwhile_is_never_published(app: Application) -> 
 
 // A16 ----------------------------------------------------------------------------------------
 
-#[laravel::test(app = common::create)]
+fn instances_gone() -> Application {
+    common::create_for_ddl("instances_gone")
+}
+
+#[laravel::test(app = instances_gone)]
 async fn a_failing_cancel_after_a_subject_delete_never_fails_the_delete(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     let doc = document(None).await?;
     laravel::db::query!("ALTER TABLE workflow_instances RENAME TO workflow_instances_gone")

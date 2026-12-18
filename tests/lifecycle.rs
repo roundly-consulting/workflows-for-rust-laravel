@@ -172,14 +172,21 @@ impl Hooks for PurchaseRequest {
 
 impl Hooks for SneakyRequest {}
 
+fn subjects() -> workflows_for_rust_laravel::WorkflowsServiceProvider {
+    common::provider()
+        .subject::<PurchaseRequest>()
+        .subject::<SneakyRequest>()
+}
+
 fn builder(envs: &[(&'static str, &'static str)]) -> laravel::foundation::ApplicationBuilder {
-    common::configure_with(
-        common::provider()
-            .subject::<PurchaseRequest>()
-            .subject::<SneakyRequest>(),
-    )
-    .with_envs(envs.iter().copied())
-    .with_providers(|providers| {
+    with_lifecycle(common::configure_with(subjects()), envs)
+}
+
+fn with_lifecycle(
+    builder: laravel::foundation::ApplicationBuilder,
+    envs: &[(&'static str, &'static str)],
+) -> laravel::foundation::ApplicationBuilder {
+    builder.with_envs(envs.iter().copied()).with_providers(|providers| {
         providers.add(
             LifecycleServiceProvider::new()
                 .subject::<PurchaseRequest>()
@@ -198,6 +205,14 @@ fn short_reasons() -> Application {
 
 fn emitting() -> Application {
     builder(&[("WORKFLOWS_LIFECYCLE_EMIT_TRANSITIONS", "on")]).create()
+}
+
+fn emitting_without_definitions() -> Application {
+    with_lifecycle(
+        common::configure_for_ddl("emitting_without_definitions", subjects()),
+        &[("WORKFLOWS_LIFECYCLE_EMIT_TRANSITIONS", "on")],
+    )
+    .create()
 }
 
 fn freeze(app: &Application) {
@@ -466,8 +481,9 @@ async fn stays_silent_by_default(app: Application) -> laravel::Result<()> {
 
 /// A9: a workflow emit failing after the transition committed is reported; the host's
 /// transition still succeeds.
-#[laravel::test(app = emitting)]
+#[laravel::test(app = emitting_without_definitions)]
 async fn a_failing_emit_never_fails_a_committed_transition(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     let team = company("Acme").await?;
     let request = purchase(&team).await?;

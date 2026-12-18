@@ -65,7 +65,18 @@ impl BelongsToTeam for TeamRequest {
 impl HasTeams for User {}
 
 fn create() -> Application {
-    common::configure_with(common::provider().team_subject::<TeamRequest>())
+    with_teams(common::configure_with(common::provider().team_subject::<TeamRequest>()))
+}
+
+fn teams_gone() -> Application {
+    with_teams(common::configure_for_ddl(
+        "teams_gone",
+        common::provider().team_subject::<TeamRequest>(),
+    ))
+}
+
+fn with_teams(builder: laravel::foundation::ApplicationBuilder) -> Application {
+    builder
         .with_providers(|providers| {
             providers.add(TeamsServiceProvider::new().member::<User>());
             providers.add(options_for_rust_laravel::OptionsServiceProvider::new());
@@ -270,8 +281,9 @@ async fn the_team_resolver_covers_only_team_subjects(app: Application) -> larave
 
 /// A19 / B15: a failing team lookup is an error, never "this subject has no owner" (which would
 /// start app-wide definitions for a team's subject).
-#[laravel::test(app = create)]
+#[laravel::test(app = teams_gone)]
 async fn a_failing_team_lookup_starts_nothing_app_wide(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     let acme = team("Acme").await?;
     let req = request(&acme).await?;

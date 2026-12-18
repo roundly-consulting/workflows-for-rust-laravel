@@ -653,9 +653,14 @@ async fn a_trashed_round_is_missing(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+fn decision_without_waits() -> Application {
+    common::create_with_approvals_for_ddl("decision_without_waits")
+}
+
 /// B17: the decision commits first; a failing workflow signal never rolls it back.
-#[laravel::test(app = common::create_with_approvals)]
+#[laravel::test(app = decision_without_waits)]
 async fn a_failing_signal_never_rolls_the_decision_back(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     let approver = common::user("Adam").await?;
     let Approving { request, .. } = approving(field_approver(), Some(&approver), json!([]), false).await?;

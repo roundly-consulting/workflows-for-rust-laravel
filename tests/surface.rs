@@ -360,8 +360,8 @@ async fn pruning_removes_old_finished_instances(app: Application) -> laravel::Re
     Ok(())
 }
 
-fn create_hosted_in_production() -> Application {
-    common::configure()
+fn hosted_without_idempotency_keys() -> Application {
+    common::configure_for_ddl("hosted_without_idempotency_keys", common::provider())
         .with_envs([("WORKFLOWS_WEBHOOKS_ENABLED", "true"), ("APP_DEBUG", "false")])
         .with_routing(|routing, config| {
             routing.web(workflows_for_rust_laravel::http::routes(config));
@@ -371,8 +371,9 @@ fn create_hosted_in_production() -> Application {
 
 /// A6 / B10: an infrastructure error is the host's error handler's to render and report, never
 /// a JSON body carrying the driver's text.
-#[laravel::test(app = create_hosted_in_production)]
+#[laravel::test(app = hosted_without_idempotency_keys)]
 async fn the_webhook_route_never_leaks_a_database_error(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     let hook = published("hook", hooked(), None, None)
         .await?

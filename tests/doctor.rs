@@ -127,8 +127,13 @@ async fn warns_about_a_per_process_cache_store(app: Application) -> laravel::Res
 }
 
 /// The PHP schema check: the failure-details columns.
-#[laravel::test(app = common::create)]
+fn failure_details_gone() -> Application {
+    common::create_for_ddl("failure_details_gone")
+}
+
+#[laravel::test(app = failure_details_gone)]
 async fn warns_about_a_missing_failure_details_column(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     freeze(&app);
     assert_eq!(find("schema").await?, Vec::new());
     laravel::db::query!("ALTER TABLE workflow_instances DROP COLUMN failure_details")

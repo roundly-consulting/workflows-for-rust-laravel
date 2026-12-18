@@ -32,7 +32,15 @@ use workflows_for_rust_laravel::{WorkflowsError, async_trait, workflows};
 use common::{Company, company, graph, node, published, r};
 
 fn create() -> Application {
-    common::configure()
+    with_calendars(common::configure())
+}
+
+fn calendars_gone() -> Application {
+    with_calendars(common::configure_for_ddl("calendars_gone", common::provider()))
+}
+
+fn with_calendars(builder: laravel::foundation::ApplicationBuilder) -> Application {
+    builder
         .with_providers(|providers| {
             providers.add(OpeningHoursServiceProvider::new());
         })
@@ -315,8 +323,9 @@ async fn fails_a_business_time_delay_with_calendar_never_open_at_run_time(app: A
 
 /// A7 / B20: a failed calendar lookup at run time is a retryable error, never the permanent
 /// `calendar_missing`.
-#[laravel::test(app = create)]
+#[laravel::test(app = calendars_gone)]
 async fn a_failing_calendar_lookup_retries_instead_of_failing_for_good(app: Application) -> laravel::Result<()> {
+    common::fresh_for_ddl(&app).await;
     app.travel_to(instant("2026-11-09T08:00:00Z"));
     let team = company("Acme").await?;
     sync(
