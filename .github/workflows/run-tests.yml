@@ -83,7 +83,7 @@ jobs:
 
   # The PHP twin's key settings as Cargo features: users, owners and subjects keyed by UUID or
   # ULID (`*-keys`, `*-owner-keys`, `*-subject-keys`) and the package's own ids (`*-ids`),
-  # together and alone, on SQLite and PostgreSQL. The approvals bridge runs in its own step: it
+  # together and alone, on SQLite, PostgreSQL and MySQL. The approvals bridge runs in its own step: it
   # can't share a string user key build with the teams and forms bridges (their approvables keep
   # integer keys).
   test-keys:
@@ -93,16 +93,21 @@ jobs:
       fail-fast: true
       matrix:
         keys: [uuid, ulid]
-        driver: [sqlite, postgres]
+        driver: [sqlite, postgres, mysql]
     services:
       postgres:
         image: postgres:16
         env: { POSTGRES_DB: testing, POSTGRES_USER: testing, POSTGRES_PASSWORD: secret }
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_DATABASE: testing, MYSQL_ROOT_PASSWORD: secret }
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -psecret" --health-interval 2s --health-retries 30
     env:
       DB_CONNECTION: ${{ matrix.driver }}
-      DATABASE_URL: ${{ matrix.driver == 'postgres' && 'postgres://testing:secret@127.0.0.1:5432/testing' || 'sqlite::memory:' }}
+      DATABASE_URL: ${{ matrix.driver == 'postgres' && 'postgres://testing:secret@127.0.0.1:5432/testing' || matrix.driver == 'mysql' && 'mysql://root:secret@127.0.0.1:3306/testing' || 'sqlite::memory:' }}
       BRIDGES: "lifecycle,notifications,opening-hours,webhooks"
     steps:
       - uses: actions/checkout@v7
@@ -150,3 +155,25 @@ jobs:
       - working-directory: ${{ github.event.repository.name }}
         env: { DB_CONNECTION: postgres, DATABASE_URL: "postgres://testing:secret@127.0.0.1:5432/testing" }
         run: cargo test --workspace --features postgres,approvals
+
+  # Real-engine leg: the same tests on MySQL, as the PHP twin.
+  test-mysql:
+    name: MySQL
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_DATABASE: testing, MYSQL_ROOT_PASSWORD: secret }
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -psecret" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: "${{ github.event.repository.name }}", persist-credentials: false }
+      - run: bash ${{ github.event.repository.name }}/.github/scripts/checkout-siblings.sh ${{ github.event.repository.name }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "${{ github.event.repository.name }}" }
+      # Root: the test runner creates a database per test.
+      - working-directory: ${{ github.event.repository.name }}
+        env: { DB_CONNECTION: mysql, DATABASE_URL: "mysql://root:secret@127.0.0.1:3306/testing" }
+        run: cargo test --workspace --features mysql,approvals --no-fail-fast
